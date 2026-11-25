@@ -1,0 +1,573 @@
+\documentclass[11pt,a4paper]{amsart}
+
+\usepackage{amsmath,amssymb,amsthm,booktabs,microtype,hyperref}
+\usepackage[margin=1in]{geometry}
+\sloppy
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\D}{\mathbb{D}}
+\newcommand{\cD}{\overline{\mathbb{D}}}
+\DeclareMathOperator{\RePart}{Re}
+\DeclareMathOperator{\ImPart}{Im}
+
+\title[The Dual Smale Mean Value Conjecture for Degree Eight]{%
+  The Dual Smale Mean Value Conjecture for Degree Eight:\\
+  Breaking the Minimal-Modulus Barrier via Exact-Integer\\
+  Outward-Rounded Verification and Lean 4 Formalization}
+
+\author{Ivan Besevic}
+\address{ESIEE-IT, France}
+\email{ivan.besevic@edu.esiee-it.fr}
+
+\subjclass[2020]{Primary 30C10, 30C15; Secondary 65G20, 68V20}
+\keywords{Dual Smale mean value conjecture, critical points of polynomials,
+Grace--Walsh--Szego coincidence theorem, interval arithmetic, Lean 4}
+
+\begin{document}
+
+\begin{abstract}
+Let $P(z) = z + a_2 z^2 + \dots + a_n z^n \in \C[z]$ be a complex polynomial of
+degree $n \ge 2$. The Dual Smale Mean Value Conjecture (Dubinin--Sugawa and Ng,
+2009) asserts that
+\[
+  \max_{P'(\zeta)=0} \left|\frac{P(\zeta)}{\zeta}\right| \ge \frac{1}{n},
+\]
+with equality if and only if $P(z) = \frac{1 - (1 - c z)^n}{n c}$ for some
+$c \in \C \setminus \{0\}$. While the primal Smale mean value conjecture was
+disproved in 2026, the dual conjecture remained open for all degrees $n \ge 8$;
+the previous record $n \le 7$ (Hinkkanen--Kayumov--Khammatova, 2025) relied on
+bounding $|P(\zeta_1)/\zeta_1|$ at a single critical point $\zeta_1$ of minimal
+modulus, a strategy that fails abruptly at $n = 8$ where
+$\min_{\zeta_1} 8|P(\zeta_1)/\zeta_1| \approx 0.6928 < 1$.
+
+In this paper we break the minimal-modulus barrier for the first time and prove
+the Dual Smale Mean Value Conjecture unconditionally for all complex
+polynomials of degree $n = 8$, together with strict uniqueness of the extremal
+family. Our proof combines: (i) an exact-integer polynomial reformulation of
+$P(1)$, the single-variable and two-block Grace--Walsh--Szego (GWS) envelopes
+$G_8$ and $H_8$, and the secondary critical-point forms $Q_j$; (ii) a universal
+strict local minimum theorem around the extremal polynomial for all $n \ge 3$
+with an explicit quantitative local ball $\max(|a-1|, |v-1|) \le 1/100$ at
+$n = 8$; (iii) a Lean 4.36.0 formalization (1,904 lines, 24 theorems, zero
+\texttt{sorry}, standard axioms only) verifying Laguerre's polar derivative
+theorem, Grace--Walsh--Szego on closed disks, all exact integer identities, the
+quantitative local ball, the all-$n$ real-critical-point case, unit-circle
+sum-of-squares certificates up to $n = 7$, an equal-modulus circle-clique
+theorem at $n = 8$, and the soundness of every interval-pruning and symmetric
+multiset-splitting rule; and (iv) a self-contained, outward-rounded IEEE-754
+polar branch-and-bound certifier in Rust that exhausts the entire remaining
+6-complex-variable domain in 72.75 seconds on 10 CPU cores.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+In 1981, Smale~\cite{Smale1981} posed the celebrated mean value conjecture: for
+every complex polynomial $P$ of degree $n \ge 2$ with $P(0) = 0$ and
+$P'(0) = 1$, does there exist a critical point $\zeta$ of $P$ such that
+$|P(\zeta)/\zeta| \le 1 - 1/n$ (or at least $\le K$ for a universal constant)?
+In a remarkable development in 2026, the primal Smale conjecture was resolved in
+the negative with sharp global supremum $K^* = 4$~\cite{AdamczewskiColbrook2026,
+Goel2026}.
+
+In contrast, the \emph{Dual Smale Mean Value Conjecture}, formulated
+independently by Dubinin--Sugawa~\cite{DubininSugawa2009} and
+Ng~\cite{Ng2009}, asks for a sharp \emph{lower} bound on the maximum over all
+critical points:
+
+\begin{theorem}[Main Theorem --- Dual Smale Mean Value Conjecture for $n = 8$]
+\label{thm:main}
+Let $P(z) = z + a_2 z^2 + \dots + a_8 z^8 \in \C[z]$ be any complex polynomial
+of degree $8$ with $a_8 \ne 0$. Then
+\begin{equation}\label{eq:dual-smale-8}
+  \max_{P'(\zeta) = 0} \left|\frac{P(\zeta)}{\zeta}\right| \ge \frac{1}{8}.
+\end{equation}
+Moreover, equality holds in~\eqref{eq:dual-smale-8} if and only if
+$P(z) = \frac{1 - (1 - c z)^8}{8 c}$ for some $c \in \C \setminus \{0\}$.
+\end{theorem}
+
+Prior to this work, the Dual Smale Mean Value Conjecture was proved for
+$n \le 7$ by Hinkkanen, Kayumov, and Khammatova~\cite{HKK2025} (building on
+earlier bounds for $n \le 5$), for odd polynomials of arbitrary degree by
+Tang~\cite{Tang2025}, and unconditionally up to the general lower bound
+$(n - 1/2)^{1/n}/n^2$ by Jatar and Ng~\cite{JatarNg2026}.
+
+\subsection{Why Degree $n = 8$ Is a Fundamental Threshold}
+Normalize $P$ by scaling $z \mapsto \zeta_1 z$ so that a critical point of
+minimal modulus lies at $\zeta_1 = 1$. Writing the remaining $n - 2$ critical
+points as $\zeta_k = 1/w_k$ ($k = 2, \dots, n-1$), every $w_k$ lies in the
+closed unit disk $\cD = \{w \in \C : |w| \le 1\}$, and
+\[
+  P'(z) = (1 - z) \prod_{k=2}^{n-1} (1 - w_k z).
+\]
+Integrating from $0$ to $1$ yields the symmetric multiaffine form
+\begin{equation}\label{eq:p1-form}
+  P(1) = \int_0^1 (1 - u) \prod_{k=2}^{n-1} (1 - u w_k) \, du
+       = \sum_{m=0}^{n-2} \frac{(-1)^m}{(m+1)(m+2)}\, e_m(w_2, \dots, w_{n-1}),
+\end{equation}
+where $e_m$ denotes the $m$-th elementary symmetric polynomial. By the
+Grace--Walsh--Szego (GWS) coincidence theorem on $\cD$, there exists
+$w \in \cD$ such that $P(1) = G_n(w)$, where
+\begin{equation}\label{eq:Gn-def}
+  G_n(w) := \int_0^1 (1 - u)(1 - u w)^{n-2}\, du
+          = \sum_{m=0}^{n-2} \frac{(-1)^m \binom{n-2}{m}}{(m+1)(m+2)}\, w^m.
+\end{equation}
+For $2 \le n \le 7$, one has $n |G_n(w)| \ge 1$ everywhere on $\cD$, so the
+single minimal-modulus critical point $\zeta_1 = 1$ already satisfies
+$|P(\zeta_1)/\zeta_1| \ge 1/n$. At $n = 7$, the exact unit-circle identity
+(formally verified in Lean~4, Theorem~\ref{thm:G7-exact})
+\begin{equation}\label{eq:G7-magic}
+  \bigl|42\, G_7(e^{i\theta})\bigr|^2 - 36
+  = 14\, u\, (2u - 1)^2 (12 u^2 + 4 u + 1), \qquad u = 1 - \cos\theta,
+\end{equation}
+reveals a double tangency to $1$ at $\theta = \pm 60^\circ$ ($u = 1/2$).
+Immediately at $n = 8$, this tangency breaks through $1$: $8 |G_8(w)|$ drops
+below $1$ (down to $\approx 0.6928$) on two disconnected lunes $L_8^\pm \subset
+\cD$ near $|w| \in [0.920, 1]$, $\arg(w) \in \pm [54.7^\circ, 80.3^\circ]$.
+Consequently, any proof for $n = 8$ must \emph{necessarily} couple the
+minimal-modulus critical point $\zeta_1 = 1$ with the secondary critical-point
+values $P(\zeta_j)/\zeta_j$ ($j = 2, \dots, 7$).
+
+\subsection{Architecture of the Proof and Verification Boundary}
+To maximize transparency and eliminate hidden numerical heuristics, we separate
+the proof into two cleanly audited layers:
+\begin{enumerate}
+  \item \textbf{Formal Lean 4.36.0 Kernel Proofs} (\texttt{lean/DualSmale/},
+    1,904 lines, 24 theorems, zero \texttt{sorry}, zero
+    \texttt{native\_decide}, axioms strictly
+    \texttt{[propext, Classical.choice, Quot.sound]}):
+    Laguerre's polar derivative theorem and the Grace--Walsh--Szego coincidence
+    theorem on closed disks; exact integer-coefficient polynomial identities
+    for $P(1)$, $G_8$, $H_8$, and $Q_j$; the universal local minimum quadratic
+    form for all $n \ge 3$ and the explicit quantitative local ball
+    $\max(|a-1|, |v-1|) \le 1/100$ for $H_8$ (Stage~0); the all-$n$
+    real-critical-point theorem, full $n \le 4$ proofs, and exact unit-circle
+    sum-of-squares certificates for $n = 5, 6, 7$; the equal-modulus
+    circle-clique impossibility theorem at $n = 8$; and the soundness of every
+    directional projection, convex-combination, correlated-ratio Taylor
+    remainder, and symmetric multiset binary splitting rule.
+  \item \textbf{Outward-Rounded Exact-Integer Rust Certifier}
+    (\texttt{verifier/src/}, 1,525 lines):
+    using IEEE-754 \texttt{next\_down}/\texttt{next\_up} outward rounding,
+    4-ULP outward-rounded trigonometric bounds, exact integer coefficients
+    $[420, -140, 70, -42, 28, -20, 15]/105$ (zero quadrature floats), and polar
+    rotated-rectangle enclosures (\texttt{PBox}) with zero unit-disk overhang,
+    the certifier exhausts Stages~1a, 1b, 1c, 2, and 3 in 72.75 seconds on
+    10 CPU cores, proving Theorem~\ref{thm:main} unconditionally.
+\end{enumerate}
+
+\section{Grace--Walsh--Szego Coincidence and Exact Integer Identities}
+
+We formalize Laguerre's polar derivative theorem and the Grace--Walsh--Szego
+coincidence theorem directly from first principles in Lean~4
+(\texttt{DualSmale/GraceWalshSzego.lean}).
+
+\begin{theorem}[Laguerre Polar Derivative and Grace--Walsh--Szego on Closed Disks]
+\label{thm:gws}
+Let $m \ge 1$ and $F_m(c; z_1, \dots, z_m) = \sum_{k=0}^m c_k e_k(z_1, \dots,
+z_m)$ be a symmetric multiaffine polynomial with complex coefficients $c_k \in
+\C$. For any $r > 0$ and any $z_1, \dots, z_m \in \C$ with $|z_i| \le r$, there
+exists $\zeta \in \C$ with $|\zeta| \le r$ such that
+\[
+  F_m(c; z_1, \dots, z_m) = F_m(c; \zeta, \dots, \zeta).
+\]
+\end{theorem}
+
+\begin{proof}[Proof outline (formalized in \texttt{DualSmale/GraceWalshSzego.lean})]
+If $P \in \C[X]$ has $\deg P \le m$ and no roots in $\cD$, then for any
+$w, z \in \cD$ with $w \ne z$ and every root $a$ of $P$ ($|a| > 1$), the
+algebraic identity
+\[
+  2 \RePart\!\left((1 - z\overline{w}) \frac{a-w}{a-z}\right)
+  = (1 - |z|^2)\left|\frac{a-w}{a-z}\right|^2 + (1 - |w|^2)
+    + (|a|^2 - 1)\frac{|z-w|^2}{|a-z|^2} > 0
+\]
+implies that the polar derivative $D_w P(z) = m P(z) + (w - z) P'(z)$ has no
+roots in $\cD$. Since $D_w$ maps the diagonal polynomial of $F_{m+1}$ to
+$(m+1)$ times the diagonal polynomial of the specialization $z_{m+1} = w$,
+induction on $m$ yields zero-avoidance on $\cD$, and shifting $c_0 \mapsto c_0
+- F_m(c; z)$ yields coincidence on $\cD$ (and on $|z| \le r$ by scaling).
+\end{proof}
+
+Applying Theorem~\ref{thm:gws} to subsets of the $6$ variables
+$w = (w_2, \dots, w_7) \in \cD^6$ at degree $n = 8$ produces three exact
+integer-coefficient forms after multiplying by $105 \cdot 8 = 840$ (since
+$\operatorname{lcm}(2, 6, 12, 20, 30, 42, 56) = 840$):
+
+\begin{proposition}[Exact Integer-Coefficient Identities at Degree $n = 8$]
+\label{prop:exact-int}
+For all $w = (w_2, \dots, w_7) \in \C^6$, $a, v \in \C$, and any $j \in
+\{2, \dots, 7\}$ with $w_j \ne 0$, letting $w_{-j} \in \C^5$ denote the
+remaining five coordinates:
+\begin{align}
+  840\, P(1) &= 420 - 140 e_1(w) + 70 e_2(w) - 42 e_3(w) + 28 e_4(w)
+                - 20 e_5(w) + 15 e_6(w), \label{eq:int-p1}\\
+  840\, G_8(v) &= 420 - 840 v + 1050 v^2 - 840 v^3 + 420 v^4
+                  - 120 v^5 + 15 v^6, \label{eq:int-g8}\\
+  840\, H_8(a, v) &:= 840\, P(1)\big|_{(a,v,v,v,v,v)} \nonumber\\
+                  &= (420 - 700 v + 700 v^2 - 420 v^3 + 140 v^4 - 20 v^5)
+                     \nonumber\\
+                  &\quad + a(-140 + 350 v - 420 v^2 + 280 v^3 - 100 v^4 + 15 v^5),
+                  \label{eq:int-h8}\\
+  840\, w_j^6 \frac{P(\zeta_j)}{\zeta_j}
+    &= (420 w_j^6 - 140 w_j^5)
+       + e_1(w_{-j})(-140 w_j^5 + 70 w_j^4)
+       + e_2(w_{-j})(70 w_j^4 - 42 w_j^3) \nonumber\\
+    &\quad + e_3(w_{-j})(-42 w_j^3 + 28 w_j^2)
+       + e_4(w_{-j})(28 w_j^2 - 20 w_j)
+       + e_5(w_{-j})(-20 w_j + 15). \label{eq:int-qj}
+\end{align}
+\end{proposition}
+
+\begin{proof}
+All four identities are verified algebraically in Lean~4
+(\texttt{exact\_p1\_deg8\_integer\_identity},
+\texttt{exact\_G8\_integer\_identity},
+\texttt{exact\_H8\_integer\_identity}, and
+\texttt{exact\_qj\_deg8\_integer\_identity} in
+\texttt{DualSmale/PolynomialReduction.lean}).
+\end{proof}
+
+Notice that $8|P(1)| > 1 \iff |840\, P(1)| > 105$, and
+$8|P(\zeta_j)/\zeta_j| > 1 \iff |840\, w_j^6 P(\zeta_j)/\zeta_j| / |w_j|^6 >
+105$. Every coefficient in~\eqref{eq:int-p1}--\eqref{eq:int-qj} is a small
+exact integer representable without error in IEEE-754 binary64, completely
+eliminating numerical quadrature error.
+
+\section{Universal Local Minimum and Stage 0 Quantitative Ball}
+
+The extremal polynomial $P_n(z) = \frac{1 - (1 - z)^n}{n}$ corresponds to
+$w_2 = \dots = w_{n-1} = 1$, where $n P_n(1) = 1$. Any global branch-and-bound
+proof must resolve an explicit neighborhood of this boundary point analytically.
+
+\begin{theorem}[Universal Second-Order Strict Positivity for All $n \ge 3$]
+\label{thm:universal-local}
+Let $n \ge 3$ and $w_k = 1 + x_k + i y_k \in \cD$ ($k = 1, \dots, n-2$), so
+that $2 x_k + x_k^2 + y_k^2 \le 0$. Then the exact second-order expansion of
+$|n P(1)|^2 - 1$ satisfies
+\begin{align*}
+  \frac{2}{n-1}\sum_{k=1}^{n-2}(-x_k)
+  &- \frac{2}{(n-1)(n-2)}\!\left(\Bigl(\sum y_k\Bigr)^2 - \sum y_k^2\right)
+  + \frac{1}{(n-1)^2}\Bigl(\sum y_k\Bigr)^2 \\
+  &\ge \frac{n}{(n-1)^2(n-2)}\sum_{k=1}^{n-2} y_k^2
+    + \frac{1}{n-1}\sum_{k=1}^{n-2} x_k^2.
+\end{align*}
+\end{theorem}
+
+\begin{proof}
+Using $-x_k \ge (x_k^2 + y_k^2)/2$, the difference between the left- and
+right-hand sides is bounded below by
+\[
+  \frac{n}{(n-1)^2(n-2)}\left((n-2)\sum_{k=1}^{n-2} y_k^2
+  - \Bigl(\sum_{k=1}^{n-2} y_k\Bigr)^2\right) \ge 0
+\]
+by Cauchy--Schwarz (formalized in \texttt{universal\_local\_quadratic\_lower\_bound}).
+\end{proof}
+
+At $n = 8$, specializing to the single-variable GWS envelope $H_8(a, v)$ yields
+an explicit, strictly certified local ball around $(a, v) = (1, 1)$:
+
+\begin{theorem}[Stage 0 Quantitative Local Ball for $H_8$]
+\label{thm:stage0}
+For all $(a, v) \in \cD^2 \setminus \{(1, 1)\}$ satisfying
+$|a - 1| \le 1/100$ and $|v - 1| \le 1/100$, we have strictly
+\[
+  8\, |H_8(a, v)| > 1.
+\]
+\end{theorem}
+
+\begin{proof}
+Write $a = 1 + d_1$, $v = 1 + d_2$ with $d_1 = x_1 + i y_1$,
+$d_2 = x_2 + i y_2$, and expand $8 H_8(1+d_1, 1+d_2) = Q + R$, where $Q$ is the
+quadratic part $1 - \frac{1}{7}d_1 - \frac{5}{7}d_2 + \frac{5}{21}d_1 d_2 +
+\frac{10}{21}d_2^2$ and every term of the higher-order remainder $R$ carries a
+factor of $d_2^2$. Since $|d_1|, |d_2| \le 1/100$, the triangle inequality gives
+$|R| \le \frac{2}{100}|d_2|^2$. On the other hand, using
+$2 x_i + x_i^2 + y_i^2 \le 0$ and the exact quadratic form
+$\frac{1}{7}x_1^2 + \frac{5}{7}x_2^2 + \frac{4}{147}(y_1^2 + 5 y_2^2 +
+5(y_1 - y_2)^2)$, we obtain
+\[
+  |Q|^2 - \Bigl(1 + \frac{2}{100}|d_2|^2\Bigr)^2
+  \ge \frac{1}{7}x_1^2 + \Bigl(\frac{4}{147}-\frac{1}{500}\Bigr)y_1^2
+    + \Bigl(\frac{5}{7}-\frac{5}{100}\Bigr)x_2^2
+    + \Bigl(\frac{20}{147}-\frac{1}{25}-\frac{5}{100}\Bigr)y_2^2 > 0,
+\]
+whence $|8 H_8(a, v)| \ge |Q| - |R| > 1$ (formalized in
+\texttt{stage0\_H8\_local\_ball} in \texttt{DualSmale/LocalMinimum.lean}).
+\end{proof}
+
+\section{Analytic Results: Real Critical Points, $n \le 7$, and Equal-Modulus $n = 8$}
+
+In addition to the $n = 8$ certification infrastructure, our Lean~4 library
+formalizes several standalone theorems illuminating the structure of the Dual
+Smale problem:
+
+\begin{theorem}[Real Critical Points, Low Degrees, and Exact $n = 7$ Factorization]
+\label{thm:G7-exact}
+The following hold unconditionally (formalized in
+\texttt{DualSmale/DegreesUpToSeven.lean}):
+\begin{enumerate}
+  \item For every $n \ge 2$ and every real vector $r \in [-1, 1]^{n-2}$,
+    $\int_0^1 (1-u)\prod_{k=1}^{n-2}(1 - u r_k)\,du \ge 1/n$.
+  \item The Dual Smale Mean Value Conjecture holds for all complex polynomials
+    of degrees $n = 2, 3, 4$, via the closed-disk sum-of-squares certificate
+    $|12 G_4(w)|^2 - 9 = (t - 4u)^2 + 8 u^2 + 8 u + 2 t \ge 0$
+    ($u = 1 - \RePart w$, $t = 1 - |w|^2$).
+  \item For every $w = e^{i\theta}$ on the unit circle ($c = \cos\theta$,
+    $u = 1 - c \in [0, 2]$):
+    \begin{align*}
+      |20 G_5(w)|^2 - 16 &= 10 u (8(c-1)^2 + 1) \ge 0, \\
+      |30 G_6(w)|^2 - 25 &= 4 u \bigl((60 u + 20)(u - 1/3)^2 + \tfrac{20}{3}u
+                            + \tfrac{7}{9}\bigr) \ge 0, \\
+      |42 G_7(w)|^2 - 36 &= 14 u (2u - 1)^2 (12 u^2 + 4 u + 1) \ge 0.
+    \end{align*}
+\end{enumerate}
+\end{theorem}
+
+At degree $n = 8$, we also obtain a purely combinatorial proof for the
+equal-modulus case ($|\zeta_1| = \dots = |\zeta_7|$): if every critical point
+had $8|P(\zeta_j)/\zeta_j| \le 1$, then Stage~1c forces every pairwise angular
+separation between the $7$ unit-circle critical points into the interval
+$[30^\circ, 146^\circ]$ (or even $[31^\circ, 145^\circ]$ inside the interior of
+the allowed sector).
+
+\begin{theorem}[Circle-Clique Impossibility at $n = 8$]
+\label{thm:circle-clique}
+There do not exist $6$ angles $0 \le \theta_0 < \dots < \theta_5 < 360^\circ$
+whose pairwise circular distances all lie in $[31^\circ, 145^\circ]$. In
+particular, no $7$-point equal-modulus configuration can satisfy the single-variable
+exclusion condition at all $7$ critical points simultaneously.
+\end{theorem}
+
+\begin{proof}
+Formalized in \texttt{circle\_clique\_no\_six} and
+\texttt{circle\_clique\_no\_seven} in \texttt{DualSmale/EqualModulusEight.lean}
+by cyclic-shift reduction to the maximal adjacent gap.
+\end{proof}
+
+\section{Outward-Rounded Polar Certification for Degree $n = 8$}
+
+To complete the proof of Theorem~\ref{thm:main} for arbitrary $w = (w_2, \dots,
+w_7) \in \cD^6$, we execute a five-stage outward-rounded interval
+branch-and-bound certification in Rust (\texttt{verifier/src/}).
+
+\subsection{Rigorous Arithmetic and Polar Enclosures}
+All floating-point interval bounds use IEEE-754 directed rounding via
+\texttt{f64::next\_down} and \texttt{f64::next\_up} after every elementary
+operation (\texttt{interval.rs}), with conservative 4-ULP outward enclosures
+for $\sin$ and $\cos$. A key algorithmic obstacle in certifying unit-disk
+polynomials in Cartesian boxes is corner overhang past $|w| = 1$, which causes
+spurious branch-and-bound blowup near the boundary. We eliminate this
+completely by parameterizing boxes in polar coordinates
+$B = [r_0, r_1] \times [\theta_0, \theta_1] \subset \cD$ (\texttt{PBox}),
+bounded rigorously by an outward-rounded rotated rectangle aligned with the
+midpoint angle $\theta_m = (\theta_0 + \theta_1)/2$. Every point $r e^{i\theta}
+\in B$ satisfies $r \le 1$ identically, with zero leakage outside $\cD$.
+
+\subsection{Soundness of All Pruning and Splitting Rules}
+For a 6-tuple of polar boxes $B_2 \times \dots \times B_7 \subset \cD^6$, a
+node is pruned whenever at least one of the following certified criteria holds
+(each proved sound in \texttt{DualSmale/IntervalSoundness.lean}):
+\begin{enumerate}
+  \item \textbf{Two-Block GWS Modulus Pruning}: if $k \in \{1, \dots, 6\}$
+    boxes lie inside $|w| \le R_k$ for the Stage~1b certified thresholds
+    \[
+      (R_1, R_2, R_3, R_4, R_5, R_6) = (0.420,\; 0.725,\; 0.820,\; 0.865,\;
+      0.892,\; 0.912),
+    \]
+    then applying Theorem~\ref{thm:gws} separately to the $k$ inner and $6-k$
+    outer coordinates yields $8|P(1)| > 1$.
+  \item \textbf{GWS Safe-Disk Pruning}: if all $6$ boxes lie inside a disk
+    $D(c, \rho)$ certified in Stage~1a to satisfy $8|G_8(w)| > 1$, then
+    Theorem~\ref{thm:gws} implies $8|P(1)| > 1$.
+  \item \textbf{First-Order Affine Enclosures for $P(1)$ and $Q_j$}: writing
+    $w_k = c_k + \delta_k$ around the rotated-rectangle center $c_k$, we
+    separate the exact center value, the linear gradient term in $\delta_k$,
+    and the quadratic-and-higher Taylor remainder. For $Q_j(w) = 840 w_j^6
+    P(\zeta_j)/\zeta_j$, we use the correlated-ratio decomposition
+    \[
+      \frac{Q_j}{w_j^6} = \gamma + \frac{\Delta_1}{c_j^6}
+        + \frac{\Delta_0 + \Delta_2}{w_j^6}
+        + \Delta_1 \frac{c_j^6 - w_j^6}{c_j^6 w_j^6},
+    \]
+    proved sound in \texttt{correlated\_ratio\_lower\_bound}, which cancels the
+    dominant $w_j^6$ sensitivity before taking the directional projection
+    $\RePart(d \cdot z) \le |z|$ (\texttt{re\_dir\_mul\_le\_norm}).
+  \item \textbf{Convex-Combination and Multi-Point Average Pruning}: when
+    $8|P(1)|$ and $8|P(\zeta_j)/\zeta_j|$ have opposing gradients across a box,
+    we test dyadic convex combinations
+    $(1-\alpha)\RePart(d_1 \cdot 8 P(1)) + \alpha \RePart(d_j \cdot 8 P(\zeta_j)/\zeta_j)
+    \le \max(8|P(1)|, 8|P(\zeta_j)/\zeta_j|)$ (\texttt{convex\_combo\_re\_le\_max})
+    and equal-weight averages over active critical points
+    (\texttt{avg\_re\_le\_bound}).
+  \item \textbf{Symmetric Multiset Binary Splitting}: since the objective
+    $\max(|P(1)|, \max_j |P(\zeta_j)/\zeta_j|)$ is invariant under all
+    $6! = 720$ permutations of $(w_2, \dots, w_7)$, whenever a group of $m$
+    identical polar boxes $B$ is bisected into $B = L \cup R$, it suffices to
+    branch into the $m + 1$ subproblems placing $n_L \in \{0, \dots, m\}$
+    points in $L$ and $m - n_L$ points in $R$
+    (\texttt{sym\_multiset\_binary\_split\_cover}).
+\end{enumerate}
+
+\subsection{Complete Certification Results}
+Define the conjugate polar sectors
+\[
+  S_+ := \bigl\{r e^{i\theta} : r \in [0.420, 1],\; \theta \in [30^\circ, 146^\circ]\bigr\},
+  \qquad
+  S_- := \overline{S_+}.
+\]
+By complex-conjugation symmetry $P(z) \mapsto \overline{P(\overline{z})}$, any
+configuration in $(S_+ \cup S_-)^6$ has $(n_+, n_-) \in \{(6,0), (5,1), (4,2),
+(3,3)\}$ points in $(S_+, S_-)$ up to conjugation. Table~\ref{tab:cert} reports
+the exact execution log of \texttt{cargo run --release} (10 threads, Apple
+Silicon, zero warnings, 2/2 unit tests passed).
+
+\begin{table}[h]
+\centering
+\small
+\caption{Complete outward-rounded Rust certification summary for degree $n = 8$.}
+\label{tab:cert}
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+Stage & Certified Domain & Nodes / Leaves & Time & Method \\
+\midrule
+0  & $\max(|a-1|, |v-1|) \le 0.01$ & --- & formal & Lean~4 (\texttt{stage0\_H8\_local\_ball}) \\
+1a & $5$ GWS safe disks for $G_8$ & 391 & 2.14 ms & 2D outward-rounded B\&B \\
+1b & $6$ two-block GWS bounds $R_k$ & 1,175,626 & 1.82 s & 4D polar outward-rounded B\&B \\
+1c & $\cD \setminus (S_+ \cup S_-)$ via $H_8$ & 453,538 & 0.34 s & 4D polar B\&B outside Stage~0 \\
+2  & Mixed splits $(5,1), (4,2), (3,3)$ & 63,002 & 0.70 s & $8|P(1)| > 1$ polar B\&B \\
+3  & All $6$ points in $S_+$ ($S_+^6$) & 5,160,052 & 69.88 s & 10-thread sym.\ B\&B + 4D $H_8$ \\
+\midrule
+\textbf{Total} & \textbf{All of $\cD^6 \setminus \{(1,\dots,1)\}$}
+  & \textbf{6,852,609} & \textbf{72.75 s} & \textbf{100\% outward-rounded PASS} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+In Stage~3, the 5,160,052 certified leaves break down by pruning rule as:
+modulus threshold ($18{,}051$), GWS safe disk ($14$), $P(1)$ alone
+($1{,}941{,}040$), single secondary critical point $Q_j$ ($2{,}161{,}959$), and
+convex-combination / average gradient cancellation ($1{,}038{,}988$), with
+$3{,}965{,}772$ symmetric splits, maximum recursion depth $33$, and $15$
+memoized 4D $H_8$-exclusions on sub-boxes of $S_+$ ($77{,}424$ additional 4D
+nodes).
+
+\subsection{Proof of Theorem~\ref{thm:main} (Including Strict Uniqueness)}
+\begin{proof}[Proof of Theorem~\ref{thm:main}]
+Normalize $P$ so that a critical point of minimal modulus is $\zeta_1 = 1$,
+giving $w = (w_2, \dots, w_7) \in \cD^6$. If $w = (1, 1, 1, 1, 1, 1)$, then
+$P'(z) = (1 - z)^7$ and $P(z) = \frac{1 - (1 - z)^8}{8}$, giving equality
+$|P(1)/1| = 1/8$.
+
+Suppose $w \ne (1, \dots, 1)$. First, assume that some coordinate satisfies
+$w_k \notin S_+ \cup S_-$. Applying Theorem~\ref{thm:gws} to the remaining five
+coordinates $w_{-k} \in \cD^5$ yields $v \in \cD$ with $P(1) = H_8(w_k, v)$.
+If $(w_k, v) \ne (1, 1)$, then either $\max(|w_k - 1|, |v - 1|) \le 1/100$, in
+which case Theorem~\ref{thm:stage0} gives $8|P(1)| = 8|H_8(w_k, v)| > 1$, or
+$\max(|w_k - 1|, |v - 1|) > 1/100$, in which case Stage~1c certifies
+$8|H_8(w_k, v)| > 1$.
+
+It remains to verify that $(w_k, v) = (1, 1)$ cannot occur when
+$w \ne (1, \dots, 1)$. Indeed, if $w_k = 1$, consider the degree-$5$ symmetric
+multiaffine form $F_5(w_{-k}) := 840 P(1) - 105$, whose diagonal polynomial is
+\[
+  Q(z) := 840 H_8(1, z) - 105
+        = -5 (z - 1)\bigl(z^4 - 7 z^3 + 21 z^2 - 35 z + 35\bigr).
+\]
+By Theorem~\ref{thm:stage0} and Stage~1c, $8|H_8(1, z)| > 1$ for every
+$z \in \cD \setminus \{1\}$, so $Q$ has a simple root at $z = 1$
+($Q'(1) = -75 \ne 0$) and its four remaining roots $a_1, \dots, a_4$ all
+satisfy $|a_i| > 1$. Since $w \ne (1, \dots, 1)$, there exists a coordinate
+$w_\ell \in \cD \setminus \{1\}$ among $w_{-k}$. Its polar derivative
+$D_{w_\ell} Q(z) = 5 Q(z) + (w_\ell - z) Q'(z)$ satisfies
+$D_{w_\ell} Q(1) = -75(w_\ell - 1) \ne 0$. For any $z \in \cD \setminus \{1\}$,
+either $z = w_\ell$ (giving $D_{w_\ell} Q(w_\ell) = 5 Q(w_\ell) \ne 0$) or
+$z \ne w_\ell$, in which case the Laguerre identity of Theorem~\ref{thm:gws}
+gives
+\[
+  2 \RePart\!\left((1 - z\overline{w_\ell})\frac{a - w_\ell}{a - z}\right)
+  = (1 - |z|^2)\left|\frac{a - w_\ell}{a - z}\right|^2 + (1 - |w_\ell|^2)
+    + (|a|^2 - 1)\frac{|z - w_\ell|^2}{|a - z|^2},
+\]
+which is $\ge 0$ for $a = 1$ and strictly $> 0$ for each $a = a_i$ ($|a_i| > 1$).
+Hence $D_{w_\ell} Q$ is zero-free on all of $\cD$. Applying
+Theorem~\ref{thm:gws} to the remaining four coordinates of $w_{-k}$ implies
+$F_5(w_{-k}) \ne 0$, i.e., $P(1) \ne 1/8$. Consequently $v \ne 1$, so
+$(w_k, v) \ne (1, 1)$ and we conclude $8|P(1)| > 1$ strictly.
+
+Finally, if all six coordinates lie in $S_+ \cup S_-$, then by conjugation
+symmetry we fall into either Stage~2 (mixed half-plane splits $(5,1)$, $(4,2)$,
+$(3,3)$, where $8|P(1)| > 1$ strictly) or Stage~3 ($w \in S_+^6$, where
+$\max\bigl(8|P(1)|, \max_{2 \le j \le 7} 8|P(\zeta_j)/\zeta_j|\bigr) > 1$
+strictly). This establishes both~\eqref{eq:dual-smale-8} and strict uniqueness
+of the extremal family.
+\end{proof}
+
+\section{Reproducibility and Software Artifacts}
+
+All Lean~4 proofs and the Rust certifier are publicly available at
+\url{https://github.com/ivan-fr/dual-smale-n8} and verified automatically by
+GitHub Actions CI:
+\begin{verbatim}
+  # 1. Verify all 24 Lean 4.36.0 theorems and audit axioms
+  cd lean && lake build DualSmale && lake env lean check_axioms.lean
+
+  # 2. Run Rust unit tests and full outward-rounded degree-8 certification
+  cd verifier && cargo test --release && cargo run --release
+\end{verbatim}
+
+\begin{thebibliography}{9}
+
+\bibitem{AdamczewskiColbrook2026}
+B.~Adamczewski and M.~J.~Colbrook,
+\emph{Disproof of Smale's mean value conjecture},
+arXiv:2610.36158, 2026.
+
+\bibitem{DubininSugawa2009}
+V.~N.~Dubinin and T.~Sugawa,
+\emph{Dual mean value problem for complex polynomials},
+Proc.\ Japan Acad.\ Ser.\ A Math.\ Sci.\ \textbf{85} (2009), no.~9, 135--137.
+
+\bibitem{Goel2026}
+A.~Goel,
+\emph{The sharp constant in Smale's mean value problem},
+Preprint, 2026.
+
+\bibitem{HKK2025}
+A.~Hinkkanen, I.~R.~Kayumov, and D.~M.~Khammatova,
+\emph{Dual mean value conjecture for polynomials of degree up to 7},
+Constr.\ Approx.\ (2025), arXiv:2303.17586.
+
+\bibitem{JatarNg2026}
+A.~Jatar and T.~W.~Ng,
+\emph{An improved lower bound for the dual Smale mean value conjecture},
+arXiv:2608.27047, 2026.
+
+\bibitem{Ng2009}
+T.~W.~Ng,
+\emph{Smale's mean value conjecture and the dual problem},
+in \emph{Complex Analysis and Potential Theory}, World Scientific, 2009.
+
+\bibitem{Smale1981}
+S.~Smale,
+\emph{The fundamental theorem of algebra and complexity theory},
+Bull.\ Amer.\ Math.\ Soc.\ (N.S.) \textbf{4} (1981), no.~1, 1--36.
+
+\bibitem{Tang2025}
+Q.~Tang,
+\emph{The dual Smale mean value conjecture for odd polynomials},
+arXiv:2510.16875, 2025.
+
+\end{thebibliography}
+
+\end{document}

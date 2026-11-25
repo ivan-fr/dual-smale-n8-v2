@@ -1,0 +1,12 @@
+# Lean build artifacts and dependencies
+lean/.lake/
+
+# Rust build artifacts
+verifier/target/
+
+# OS / editor noise
+.DS_Store
+*.swp
+*.aux
+*.log
+*.out
