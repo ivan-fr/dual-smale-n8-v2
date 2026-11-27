@@ -1,8 +1,10 @@
 # Lean build artifacts and dependencies
 lean/.lake/
+lean/axioms.log
 
-# Rust build artifacts
-verifier/target/
+# Python cache
+__pycache__/
+*.pyc
 
 # OS / editor noise
 .DS_Store

@@ -1,4 +1,4 @@
-name: Verify Dual Smale Degree 8
+name: Verify Dual Smale Degree 8 (Pure Lean 4)
 
 on:
   push:
@@ -8,8 +8,9 @@ on:
 
 jobs:
   lean-verify:
-    name: Lean 4.36.0 Formal Proofs & Axiom Audit
+    name: 100% Pure Lean 4.36.0 Kernel Verification & Axiom Audit
     runs-on: ubuntu-latest
+    timeout-minutes: 300
     steps:
       - uses: actions/checkout@v4
 
@@ -18,37 +19,23 @@ jobs:
           curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Fetch Mathlib cache and build DualSmale
+      - name: Fetch Mathlib cache and build complete pure Lean 4 proof
         working-directory: lean
         run: |
           lake exe cache get
           lake build DualSmale
 
-      - name: Audit zero sorry, zero native_decide, and standard axioms only
+      - name: Audit zero sorryAx, zero native_decide (ofReduceBool), standard axioms only
         working-directory: lean
         run: |
-          if grep -rnE '\b(sorry|admit|native_decide)\b' DualSmale DualSmale.lean; then
-            echo "ERROR: Found forbidden keyword!"
+          lake env lean check_axioms.lean | tee axioms.log
+          grep -q "DualSmale.dual_smale_degree_8_complete" axioms.log
+          if grep -E "sorryAx|ofReduceBool|Lean\.trustCompiler" axioms.log; then
+            echo "ERROR: Forbidden axiom detected!"
             exit 1
           fi
-          lake env lean check_axioms.lean | tee axioms.log
           if grep -E "depends on axioms:" axioms.log | grep -vE "\[(propext, Classical\.choice, Quot\.sound|propext, Quot\.sound|Classical\.choice, Quot\.sound|propext|Quot\.sound)\]" ; then
             echo "ERROR: Unexpected axiom detected!"
             exit 1
           fi
-          echo "All Lean 4 theorems verified with standard axioms only."
-
-  rust-certify:
-    name: Outward-Rounded Rust Certifier (Full Degree 8)
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install Rust stable
-        uses: dtolnay/rust-toolchain@stable
-
-      - name: Run unit tests and complete degree-8 certification
-        working-directory: verifier
-        run: |
-          cargo test --release
-          cargo run --release
+          echo "All Lean 4 theorems verified with strictly standard axioms only."

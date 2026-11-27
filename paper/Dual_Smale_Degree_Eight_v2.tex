@@ -1,0 +1,593 @@
+\documentclass[11pt,a4paper]{amsart}
+
+\usepackage{amsmath,amssymb,amsthm,booktabs,microtype,hyperref}
+\usepackage[margin=1in]{geometry}
+\sloppy
+
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{remark}[theorem]{Remark}
+
+\newcommand{\C}{\mathbb{C}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\D}{\mathbb{D}}
+\newcommand{\cD}{\overline{\mathbb{D}}}
+\DeclareMathOperator{\RePart}{Re}
+\DeclareMathOperator{\ImPart}{Im}
+
+\title[A Pure Lean 4 Proof of the Dual Smale Conjecture for Degree Eight]{%
+  The Dual Smale Mean Value Conjecture for Degree Eight:\\
+  A Complete Pure Lean 4 Kernel Proof via Two-Variable\\
+  Grace--Walsh--Szego Collapse}
+
+\author{Ivan Besevic}
+\address{ESIEE-IT, France}
+\email{ivan.besevic@edu.esiee-it.fr}
+
+\subjclass[2020]{Primary 30C10, 30C15; Secondary 68V20, 65G20}
+\keywords{Dual Smale mean value conjecture, critical points of polynomials,
+Grace--Walsh--Szego coincidence theorem, Schur--Cohn criterion, Lean 4 formalization}
+
+\begin{document}
+
+\begin{abstract}
+Let $P(z) = z + a_2 z^2 + \dots + a_n z^n \in \C[z]$ be a complex polynomial of
+degree $n \ge 2$. The Dual Smale Mean Value Conjecture (Dubinin--Sugawa and Ng,
+2009) asserts that
+\[
+  \max_{P'(\zeta)=0} \left|\frac{P(\zeta)}{\zeta}\right| \ge \frac{1}{n},
+\]
+with equality if and only if $P(z) = \frac{1 - (1 - c z)^n}{n c}$ for some
+$c \in \C \setminus \{0\}$. While the primal Smale conjecture was disproved in
+2026 and the previous dual record $n \le 7$ (Hinkkanen--Kayumov--Khammatova,
+2025) relied on a single minimal-modulus critical point, degree $n = 8$ is the
+first threshold where the single-point bound fails abruptly
+($\min_{\zeta_1} 8|P(\zeta_1)/\zeta_1| \approx 0.6928 < 1$).
+
+In an earlier version of this work, the conjecture at $n = 8$ was proved by
+combining a Lean~4 formalization of the analytic framework with an external
+outward-rounded Rust branch-and-bound certifier over $6{,}852{,}609$ nodes in
+six complex variables ($12$ real dimensions). In the present paper, we
+\emph{eliminate the external Rust verifier completely} and give a 100\%
+self-contained, unconditional proof verified entirely inside the Lean~4.36.0
+kernel (\texttt{DualSmale.dual\_smale\_degree\_8\_complete}), with zero
+\texttt{sorry}, zero \texttt{admit}, zero \texttt{native\_decide}, and strictly
+the three standard axioms
+\texttt{[propext, Classical.choice, Quot.sound]}.
+
+The elimination of external code rests on four mathematical reductions:
+(i) a \emph{Two-Variable Grace--Walsh--Szego Collapse} that fixes the three
+largest-reciprocal critical points $(1, w_2, w_3)$ and collapses the remaining
+four critical points simultaneously across arbitrary complex linear
+combinations $\alpha_1 Q_1 + \alpha_2 Q_2 + \alpha_3 Q_3$, reducing the global
+search space from $12\text{D}$ to $4\text{D}$ and cutting the certificate size
+by a factor of $579\times$ (from $6{,}852{,}609$ nodes to $11{,}825$
+exact-integer leaves);
+(ii) an expanded analytic Stage~0 local theorem proving $8|H_8(a, v)| > 1$ on
+the asymmetric ball $|a - 1| \le 1/20$, $|v - 1| \le 1/4$, coupled with an
+affine homotopy and the strict Maximum Modulus Principle that closes the entire
+neighborhood $|a - 1| \le 1/20$, $|v| \le 1$ in just $2$ certificate leaves;
+(iii) a zero-trigonometry unit-circle covering built from five exact
+Pythagorean-triple grids ($16$ to $256$ points), a curvature-aware tangent
+lower bound, and an exact-integer Schur--Cohn zero-freeness test proved sound
+via clopen homotopy; and
+(iv) an exact fixed-point ($S = 2^{20}$) approximate-inverse defect identity
+certifying the secondary critical-point forms $Q_2, Q_3$ using purely native
+integer arithmetic inside the Lean kernel.
+\end{abstract}
+
+\maketitle
+
+\section{Introduction}
+
+In 1981, Smale~\cite{Smale1981} posed his celebrated mean value conjecture:
+for every complex polynomial $P(z) = z + a_2 z^2 + \dots + a_n z^n$ of degree
+$n \ge 2$, does there exist a critical point $\zeta$ with
+$|P(\zeta)/\zeta| \le 1 - 1/n$ (or $\le K$ for a universal constant)? In 2026,
+the primal conjecture was disproved with sharp global supremum
+$K^* = 4$~\cite{AdamczewskiColbrook2026,Goel2026}.
+
+By contrast, the \emph{Dual Smale Mean Value Conjecture}, formulated
+independently by Dubinin--Sugawa~\cite{DubininSugawa2009} and
+Ng~\cite{Ng2009}, asserts the reverse sharp lower bound on the \emph{maximum}
+over all critical points. Prior to degree $n = 8$, the conjecture was proved
+for $n \le 7$ by Hinkkanen, Kayumov, and Khammatova~\cite{HKK2025}, for odd
+polynomials of arbitrary degree by Tang~\cite{Tang2025}, and up to the general
+asymptotic lower bound $(n - 1/2)^{1/n}/n^2$ by Jatar and
+Ng~\cite{JatarNg2026}.
+
+\begin{theorem}[Main Theorem --- Unconditional Pure Lean~4 Proof for $n = 8$]
+\label{thm:main}
+Let $P(z) = z + a_2 z^2 + \dots + a_8 z^8 \in \C[z]$ be any complex polynomial
+of degree $8$ with $a_8 \ne 0$. Then
+\begin{equation}\label{eq:dual-smale-8}
+  \max_{P'(\zeta) = 0} \left|\frac{P(\zeta)}{\zeta}\right| \ge \frac{1}{8}.
+\end{equation}
+Moreover, equality holds in~\eqref{eq:dual-smale-8} if and only if
+$P(z) = \frac{1 - (1 - c z)^8}{8 c}$ for some $c \in \C \setminus \{0\}$.
+\end{theorem}
+
+Equivalently, writing the seven nonzero critical points of $P$ in reciprocal
+form $w_j = 1/\zeta_j \in \C \setminus \{0\}$ ($j \in \{0, \dots, 6\}$) so that
+$P'(z) = \prod_{k=0}^{6} (1 - w_k z)$, Theorem~\ref{thm:main} is formalized
+verbatim in Lean~4.36.0 (\texttt{DualSmale/DualSmaleEightComplete.lean}) as:
+\begin{verbatim}
+theorem dual_smale_degree_8_complete
+    (w : Fin 7 -> C) (hw : forall j, w j != 0) :
+    (exists j : Fin 7, 1 < ||(8 : C) * dualSmaleQuotient 8 w j||) \/
+    (forall j : Fin 7, w j = w 0)
+\end{verbatim}
+This theorem is checked \emph{entirely} by the Lean~4.36.0 kernel, without any
+external C, Rust, or Python verifier in the trusted computing base, without
+\texttt{native\_decide} (\texttt{Lean.ofReduceBool}), and depending strictly on
+\texttt{[propext, Classical.choice, Quot.sound]}.
+
+\subsection{Why Degree \texorpdfstring{$n = 8$}{n = 8} Breaks Single-Point Methods}
+Normalizing by a critical point of minimal modulus $\zeta_1 = 1$, the remaining
+six reciprocal critical points $w = (w_2, \dots, w_7)$ lie in the closed unit
+disk $\cD = \{z \in \C : |z| \le 1\}$, and
+\[
+  P(1) = \int_0^1 (1 - u) \prod_{k=2}^{7} (1 - u w_k)\, du
+       = \sum_{m=0}^{6} \frac{(-1)^m}{(m+1)(m+2)}\, e_m(w_2, \dots, w_7).
+\]
+By the Grace--Walsh--Szego (GWS) coincidence theorem on $\cD$, there exists
+$v \in \cD$ such that $P(1) = G_8(v) := \int_0^1 (1 - u)(1 - u v)^6\, du$.
+While $n|G_n(v)| \ge 1$ on all of $\cD$ for $2 \le n \le 7$ (culminating in the
+exact unit-circle double tangency $|42 G_7(e^{i\theta})|^2 - 36 =
+14 u(2u-1)^2(12 u^2 + 4 u + 1)$ at $\theta = \pm 60^\circ$), at degree $n = 8$
+the quantity $8|G_8(v)|$ drops to $\approx 0.6928 < 1$ on two symmetric lunes
+$L_8^\pm \subset \cD$. Hence any proof for $n = 8$ must couple $P(1)$ with
+secondary critical-point quotients $P(\zeta_j)/\zeta_j$.
+
+\subsection{From Version~1 (Hybrid Lean + Rust) to Version~2 (100\% Pure Lean~4)}
+In our Version~1 proof, the global $12$-dimensional domain $\cD^6$ required
+$6{,}852{,}609$ branch-and-bound nodes in an external outward-rounded Rust
+program (with Lean~4 formalizing the analytic foundations and soundness of the
+pruning rules). Directly replaying $6.85\text{M}$ floating-point nodes inside a
+dependent type theory kernel is infeasible. Table~\ref{tab:v1-vs-v2} summarizes
+the structural leap achieved in Version~2.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\caption{Comparison between Version~1 (hybrid Lean~4 + Rust) and Version~2
+(100\% pure Lean~4.36.0 kernel).}
+\label{tab:v1-vs-v2}
+\begin{tabular}{@{}lll@{}}
+\toprule
+Dimension & Version~1 (Hybrid) & Version~2 (100\% Pure Lean~4) \\
+\midrule
+Trusted base & Lean~4 + 1,525-line Rust binary & \textbf{Lean~4.36.0 kernel only} \\
+Search space & 12 real dims ($w_2, \dots, w_7 \in \cD^6$) & \textbf{4 real dims} ($(w_2, w_3) \in C_+ \times C_\pm$) \\
+Arithmetic & IEEE-754 \texttt{f64} outward rounding & \textbf{Exact $\Z$ fixed-point ($S = 2^{20}$)} \\
+Trigonometry & 4-ULP outward $\sin/\cos$ & \textbf{Zero trig} (Pythagorean triples) \\
+Stage~0 ball & $\max(|a-1|, |v-1|) \le 1/100$ & \textbf{$|a-1| \le 1/20,\; |v-1| \le 1/4$} \\
+Cert.\ leaves & $6{,}852{,}609$ nodes & \textbf{$11{,}825$ exact-$\Z$ leaves ($579\times$ less)} \\
+Proof engine & 1,886 lines (24 theorems) & \textbf{8,808 lines + 41 cert modules} \\
+Axioms & \texttt{propext, Classical.choice, Quot.sound} & \textbf{\texttt{propext, Classical.choice, Quot.sound}} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{The Two-Variable Grace--Walsh--Szego Collapse (\texorpdfstring{$12\text{D} \to 4\text{D}$}{12D to 4D})}
+\label{sec:twovar}
+
+The centerpiece of Version~2 is the realization that one never needs to branch
+on all six free critical points $(w_2, \dots, w_7)$: fixing only the two
+largest remaining reciprocal critical points $(w_2, w_3)$ and applying
+$4$-variable GWS \emph{simultaneously} to any complex linear combination of the
+three leading critical-point quotients collapses the remaining four complex
+variables $(z_0, z_1, z_2, z_3) = (w_4, w_5, w_6, w_7)$ into a single complex
+variable $v$ on the smaller disk $\overline{D}(0, |w_3|)$.
+
+\subsection{Exact Integer Polynomials \texorpdfstring{$J_0, J_1, J_2$ and $Q_1, Q_2, Q_3$}{J0, J1, J2 and Q1, Q2, Q3}}
+Multiplying by $840 = 105 \cdot 8$ clears all denominators. For $v \in \C$,
+define the three exact-integer degree-$4$ polynomials
+\begin{align}
+  J_0(v) &= 420 - 560 v + 420 v^2 - 168 v^3 + 28 v^4, \nonumber \\
+  J_1(v) &= -140 + 280 v - 252 v^2 + 112 v^3 - 20 v^4, \label{eq:J-polys}\\
+  J_2(v) &= 70 - 168 v + 168 v^2 - 80 v^3 + 15 v^4. \nonumber
+\end{align}
+For any $w_2, w_3 \in \C \setminus \{0\}$ and $v \in \C$, define
+\begin{align}
+  Q_1(w_2, w_3, v) &:= J_0(v) + (w_2 + w_3) J_1(v) + w_2 w_3 J_2(v), \nonumber\\
+  Q_2(w_2, w_3, v) &:= Q_1\!\left(\frac{1}{w_2},\, \frac{w_3}{w_2},\, \frac{v}{w_2}\right), \label{eq:Q123}\\
+  Q_3(w_2, w_3, v) &:= Q_2(w_3, w_2, v). \nonumber
+\end{align}
+Observe that $Q_1(w_2, w_3, v)$ is precisely $840 \cdot P(1)$ evaluated at the
+diagonal specialization $w = (1, w_2, w_3, v, v, v, v)$, while by scale and
+permutation invariance of the dual Smale quotient
+$q_j(w) = P(\zeta_j)/\zeta_j$, $Q_2(w_2, w_3, v)$ and $Q_3(w_2, w_3, v)$ are
+precisely $840 \cdot q_1$ and $840 \cdot q_2$ at $(1, w_2, w_3, v, v, v, v)$
+respectively. Crucially, as functions of the four remaining variables
+$z = (z_0, z_1, z_2, z_3) \in \C^4$, all three quotients $q_0(1, w_2, w_3, z)$,
+$q_1(1, w_2, w_3, z)$, and $q_2(1, w_2, w_3, z)$ are \emph{symmetric
+multiaffine} in $(z_0, z_1, z_2, z_3)$!
+
+\begin{theorem}[Two-Variable Simultaneous GWS Collapse]
+\label{thm:twovar-gws}
+Let $w_2, w_3 \in \C \setminus \{0\}$, $R > 0$, and $z \in \C^4$ satisfy
+$|z_i| \le R$ for $i = 0, 1, 2, 3$. Suppose there exist complex weights
+$\alpha_1, \alpha_2, \alpha_3 \in \C$ such that
+\begin{equation}\label{eq:combo-lb}
+  \bigl|\alpha_1 Q_1(w_2, w_3, v) + \alpha_2 Q_2(w_2, w_3, v)
+        + \alpha_3 Q_3(w_2, w_3, v)\bigr|
+  \;>\; 105\,\bigl(|\alpha_1| + |\alpha_2| + |\alpha_3|\bigr)
+\end{equation}
+for all $v \in \C$ with $|v| \le R$. Then for $w = (1, w_2, w_3, z_0, z_1,
+z_2, z_3)$,
+\[
+  \max_{j \in \{0, 1, 2\}} \bigl|8\, q_j(w)\bigr| > 1.
+\]
+\end{theorem}
+
+\begin{proof}
+Because every linear combination of symmetric multiaffine forms in
+$(z_0, z_1, z_2, z_3)$ is itself symmetric multiaffine in $(z_0, z_1, z_2, z_3)$,
+applying the $4$-variable Grace--Walsh--Szego coincidence theorem
+(\texttt{grace\_walsh\_szego\_disk}) on the closed disk $\overline{D}(0, R)$
+yields a \emph{single} point $v \in \overline{D}(0, R)$ such that
+\[
+  840\,\bigl(\alpha_1 q_0(w) + \alpha_2 q_1(w) + \alpha_3 q_2(w)\bigr)
+  = \alpha_1 Q_1(w_2, w_3, v) + \alpha_2 Q_2(w_2, w_3, v)
+    + \alpha_3 Q_3(w_2, w_3, v).
+\]
+By~\eqref{eq:combo-lb} and the triangle inequality,
+\[
+  105\,(|\alpha_1| + |\alpha_2| + |\alpha_3|)
+  < 105\,(|\alpha_1|\,|8 q_0(w)| + |\alpha_2|\,|8 q_1(w)| + |\alpha_3|\,|8 q_2(w)|),
+\]
+which forces $\max(|8 q_0(w)|, |8 q_1(w)|, |8 q_2(w)|) > 1$. Formalized in
+\texttt{two\_var\_gws\_exceeds\_one} (\texttt{DualSmale/TwoVarGWS.lean}).
+\end{proof}
+
+Notice the dual power of Theorem~\ref{thm:twovar-gws}:
+\begin{enumerate}
+  \item \emph{Modulus ordering}: sorting the seven critical points so that
+    $1 = |w_0| \ge |w_2| \ge |w_3| \ge \max_i |z_i|$ shrinks the GWS disk
+    radius from $1$ to $R = |w_3|$, dramatically strengthening lower bounds
+    whenever $|w_3| < 1$.
+  \item \emph{Phase-aligned linear combinations}: whenever $Q_1, Q_2, Q_3$
+    individually dip below $105$ on disjoint arcs of $|v| = R$, choosing
+    small Gaussian-integer weights $(\alpha_1, \alpha_2, \alpha_3)$ cancels the
+    dips and yields a single degree-$4$ polynomial $F_\alpha(v)$ that is
+    zero-free on $|v| \le R$ and satisfies $|F_\alpha(v)| > 105(|\alpha_1| +
+    |\alpha_2| + |\alpha_3|)$ everywhere on $|v| = R$.
+\end{enumerate}
+
+\section{Expanded Stage 0 Analytic Ball and Two-Leaf Homotopy Closure}
+\label{sec:stage0}
+
+To eliminate the need for deep branch-and-bound subdivision near the extremal
+singularity $(a, v) = (1, 1)$ of the single-variable GWS envelope
+$H_8(a, v) := 840 P(1)\big|_{(a, v, v, v, v, v)}$, we first enlarge the
+analytic local ball by a factor of $5$ in $a$ and $25$ in $v$.
+
+\begin{theorem}[Expanded Stage~0 Analytic Ball]
+\label{thm:stage0-wide}
+For all $(a, v) \in \cD^2 \setminus \{(1, 1)\}$ satisfying
+\[
+  |a - 1| \le \frac{1}{20}, \qquad |v - 1| \le \frac{1}{4},
+\]
+we have strictly $|H_8(a, v)| > 105$ (i.e., $8|P(1)| > 1$).
+\end{theorem}
+
+\begin{proof}
+Write $a = 1 + d_1$, $v = 1 + d_2$ with $d_1 = x_1 + i y_1$,
+$d_2 = x_2 + i y_2$, and expand $8 H_8(1+d_1, 1+d_2) / 105 = Q + R$, where
+$Q = 1 - \frac{1}{7} d_1 - \frac{5}{7} d_2 + \frac{5}{21} d_1 d_2 +
+\frac{10}{21} d_2^2$ and every term of the degree-$6$ remainder $R$ is
+divisible by $d_2^2$. Using $|d_1| \le 1/20$, $|d_2| \le 1/4$, and the
+unit-disk constraints $2 x_i + x_i^2 + y_i^2 \le 0$, we establish
+$|R| \le \frac{3}{20}|d_2|^2$ and a strict sum-of-squares lower bound on
+$|Q|^2 - (1 + \frac{3}{20}|d_2|^2)^2$ (\texttt{stage0\_H8\_wide\_ball} in
+\texttt{DualSmale/Stage0Expanded.lean}).
+\end{proof}
+
+\begin{theorem}[Complete Stage~0 Closure on $|a - 1| \le 1/20$, $|v| \le 1$]
+\label{thm:stage0-full}
+For all $a, v \in \cD$ with $|a - 1| \le 1/20$, $\ImPart(a) \ge 0$, and
+$(a, v) \ne (1, 1)$, we have strictly $|H_8(a, v)| > 105$.
+\end{theorem}
+
+\begin{proof}[Proof outline]
+This is formalized as \texttt{stage0\_full\_ball\_sound} in
+\texttt{DualSmale/CertSoundness.lean}. Two cases arise:
+\begin{itemize}
+  \item \textbf{Case $a = 1$, $v \ne 1$}: Theorem~\ref{thm:stage0-wide} handles
+    $|v - 1| \le 1/4$. For $|v| = 1$ with $|v - 1| > 1/4$, a single
+    $64$-point Grid~2 exact-integer certificate (\texttt{stage0A1\_cert})
+    proves $|H_8(1, v)| > 105$ and verifies via Schur--Cohn that $H_8(1, \cdot)$
+    is zero-free on $\cD$. By the Minimum Modulus Principle, $|H_8(1, v)| \ge
+    105$ on $\cD$. If equality held at an interior point $|v| < 1$, then
+    $1/H_8(1, \cdot)$ would attain an interior modulus maximum on the connected
+    open disk $\D$ and hence be constant, contradicting
+    $|H_8(1, 0)| = 280 \ne 105$.
+  \item \textbf{Case $a \ne 1$}: The entire intersection
+    $\{a \in \cD : |a - 1| \le 1/20,\; \ImPart(a) \ge 0\}$ lies inside the
+    single dyadic box $[15/16, 1] \times [0, 1/16]$ with center
+    $a_0 = \frac{31}{32} + \frac{1}{32}i$. Consider the affine homotopy
+    $H(t, z) := (1 - t) H_8(a_0, z) + t H_8(a, z) = H_8(a_t, z)$ where
+    $a_t = (1-t)a_0 + t a$ ($t \in [0, 1]$). Because $\ImPart(a_0) = 1/32 > 0$,
+    $\ImPart(a) \ge 0$, and $a \ne 1$, we have $a_t \ne 1$ for \emph{every}
+    $t \in [0, 1]$. Thus Theorem~\ref{thm:stage0-wide} gives
+    $|H(t, z)| > 105$ for all $|z| = 1$ with $|z - 1| \le 1/4$, while a single
+    $128$-point Grid~3 certificate (\texttt{stage0Box\_cert}) proves
+    $|H(t, z)| > 105$ on the remaining boundary $|z| = 1$, $|z - 1| > 1/4$ and
+    verifies $H(0, \cdot)$ is zero-free on $\cD$. The clopen homotopy lemma
+    (Section~\ref{sec:engine}) proves $H_8(a, \cdot)$ is zero-free on $\cD$,
+    and compactness on $\partial\D$ plus Minimum Modulus lifts the pointwise
+    boundary inequality to $|H_8(a, v)| > 105$ for all $|v| \le 1$.
+\end{itemize}
+\end{proof}
+
+\section{Zero-Trigonometry Pure-Integer Kernel Certification Engine}
+\label{sec:engine}
+
+Every polynomial lower bound in Stages~0, 1b, Double-Crit, 1c, 2, and 3 is
+certified by a single universal pure-integer engine
+(\texttt{DualSmale/SchurCohn.lean}, \texttt{DualSmale/CertEngine.lean},
+\texttt{DualSmale/Grids.lean}) operating at fixed-point scale $S = 2^{20} =
+1{,}048{,}576$ with zero floating-point operations and zero transcendental
+functions.
+
+\subsection{Minimum Modulus, Clopen Homotopy, and Exact Schur--Cohn}
+To prove $|F(v)| > M$ on the entire closed unit disk $\cD$ for a polynomial
+$F$ perturbed around a center polynomial $P_0$:
+\begin{enumerate}
+  \item \textbf{Schur--Cohn at the Center} (\texttt{schurCohn4..6}): For
+    $P(z) = \sum_{k=0}^{d} c_k z^k$ ($d \le 6$) with Gaussian-integer
+    coefficients $c_k \in \Z[i]$, if $|c_0|^2 > |c_d|^2$ then the Schur--Cohn
+    transform $T(P)(z) = \overline{c_0} P(z) - c_d z^d \overline{P(1/\overline{z})}$
+    has degree $\le d - 1$ and strictly fewer roots in $\cD$ iff $P$ has none
+    (proved via Rouch\'e / boundary comparison in \texttt{DualSmale/SchurCohn.lean}).
+    Iterating $d$ exact integer steps certifies $P_0(z) \ne 0$ for all $|z| \le 1$.
+  \item \textbf{Clopen Homotopy} (\texttt{zero\_free\_and\_lower\_bound\_of\_homotopy}):
+    Along $H(t, z) = (1 - t) P_0(z) + t F(z)$ ($t \in [0, 1]$), if $|H(t, z)| \ge m > 0$
+    for all $(t, z) \in [0, 1] \times \partial\D$, then the set
+    $A = \{t \in [0, 1] : \forall z \in \cD,\; H(t, z) \ne 0\}$ is both open
+    (by compactness of $\cD$) and closed (by the Minimum Modulus Principle,
+    since $t \in A \implies \inf_{\cD} |H(t, \cdot)| \ge m > 0$). Since
+    $0 \in A$ and $[0, 1]$ is connected, $1 \in A$, whence $F$ is zero-free on
+    $\cD$ and $|F(z)| \ge m$ everywhere on $\cD$.
+\end{enumerate}
+
+\subsection{Zero-Trigonometry Pythagorean Unit-Circle Covering}
+To certify $|H(t, z)| > M$ on $\partial\D$ without ever invoking $\sin$ or
+$\cos$, we construct five exact rational grids on $\partial\D$ from primitive
+Pythagorean triples $(a, b, c) \in \Z^3$ satisfying $a^2 + b^2 = c^2$ ($c > 0$):
+Grid~0 ($16$ pts, $c \le 100$), Grid~1 ($32$ pts, $c \le 200$), Grid~2 ($64$ pts,
+$c \le 400$), Grid~3 ($128$ pts, $c \le 1000$), and Grid~4 ($256$ pts,
+$c \le 3500$).
+
+In the first quadrant, consecutive grid points $(a_k/c_k, b_k/c_k)$ advance
+monotonically ($a_{k+1} c_k \le a_k c_{k+1}$ and $b_k c_{k+1} \le b_{k+1} c_k$)
+from $(1, 0)$ to $(0, 1)$ and are replicated by $90^\circ$ rotations across all
+four quadrants. By the elementary arc-chord lemma
+(\texttt{unit\_circle\_arc\_chord\_bound}), any unit-circle point lying on the
+arc between two grid points at chord distance $\ell \le \sqrt{2}$ has angular
+distance at most $0.53\,\ell$ to the nearer endpoint (since $\frac{1}{2}\theta
+/ \sin(\theta/2) \le \frac{\pi/4}{\sin(\pi/4)} \approx 1.111$, and $0.53 >
+\frac{1}{2}\cdot 1.055$ on all chords of length $\le 0.4$). Each grid point
+stores an integer radius $d_u \in \Z$ verified by a pure integer inequality
+$53^2 \bigl((a'c - ac')^2 + (b'c - bc')^2\bigr) S^2 \le 100^2 d_u^2 (c c')^2$.
+All five grids are proved \texttt{ValidUnitGrid} directly inside Lean~4
+(\texttt{DualSmale/Grids.lean}).
+
+\subsection{Curvature-Aware Tangent Lower Bound and Approximate-Inverse Identity}
+At each grid point $u = (a + ib)/c$ and any $z = u e^{i\phi}$ with $|\phi| \le
+\delta = d_u / S$, expanding $P_0(u e^{i\phi})$ to second order in $\phi$ and
+projecting onto the unit direction $\overline{P_0(u)}/|P_0(u)|$ yields the
+curvature-aware lower bound (\texttt{poly6\_arc\_tangent\_lower\_bound}):
+\begin{align*}
+  \RePart\!\left(\frac{\overline{P_0(u)}}{|P_0(u)|}\, P_0(u e^{i\phi})\right)
+  &\ge |P_0(u)|
+     - \frac{|\ImPart(\overline{P_0} u P_0')|}{|P_0|}\,\delta
+     - \frac{\max\bigl(0,\, \RePart(\overline{P_0}(u P_0' + u^2 P_0''))\bigr)}{2|P_0|}\,\delta^2 \\
+  &\quad - \frac{|u P_0'|\,\delta^4}{8}
+         - |u^2 P_0''|\left(\frac{\delta^3}{2} + \frac{\delta^4}{8}\right)
+         - \frac{L_3\, \delta^3}{6},
+\end{align*}
+where $L_3 = \sum_{k \ge 3} k(k-1)(k-2)|c_k|$. Crucially, the first-order
+oscillation term uses only the \emph{tangential} component
+$|\ImPart(\overline{P_0} u P_0')|$ rather than the full $|u P_0'|$, while
+outward radial curvature ($\RePart < 0$) contributes \emph{zero} penalty. Every
+square root $|P_0|$ is bounded above by a self-checked $3$-step integer Newton
+bound $r \in \Z$ verifying $r > 0 \land r^2 \ge |P_0|^2$, so soundness never
+depends on Newton convergence.
+
+Finally, to build exact fixed-point Taylor enclosures for the inverse-argument
+forms $Q_2(w_2, w_3, v)$ and $Q_3(w_2, w_3, v)$ across a box centered at
+$c_2 \in S^{-1}\Z[i]$, we compute an integer approximate inverse $z_0 \approx
+c_2^{-1}$ with self-checked defect $\eta \ge |1 - c_2 z_0|$ and apply the exact
+algebraic identity (\texttt{inv\_approx\_decomp} in
+\texttt{DualSmale/TwoVarSoundness.lean}):
+\begin{equation}\label{eq:inv-defect}
+  w_2^{-1} - z_0
+  = -(w_2 - c_2) z_0^2 + (1 - c_2 z_0) z_0 + \frac{(1 - w_2 z_0)^2}{w_2}.
+\end{equation}
+The linear term $-(w_2 - c_2) z_0^2$ feeds directly into the first-order
+perturbation polynomial $d_2(u)$ (projected against $\overline{P_0(u)}$ so
+opposite-box cancellation is preserved!), while the quadratic-and-defect terms
+accumulate into a rigorous uniform remainder \texttt{rem\_unif}.
+
+\section{Global Case Decomposition and Complete Pure Lean 4 Verification}
+\label{sec:complete}
+
+Define the exact dyadic upper danger cap $C_+ \subset \cD$ (scaled by
+$S = 2^{20}$) by
+\begin{align*}
+  C_+ := \Bigl\{w = x + i y \in \cD :\;&
+    y \ge \frac{442368}{S},\;\;
+    -\frac{901120}{S} \le x \le \frac{933888}{S}, \\
+    &x - y \le \frac{409600}{S},\;\;
+    -x - y \le \frac{311296}{S}\Bigr\},
+\end{align*}
+and its conjugate $C_- := \overline{C_+}$. Note that $C_+$ fits cleanly inside
+the single dyadic root rectangle
+$B_+ := [16384 \pm 917504]/S \times [745472 \pm 303104]/S$.
+
+Given any $w : \mathrm{Fin}\, 7 \to \C \setminus \{0\}$, the master theorem
+\texttt{dual\_smale\_degree\_8\_complete}
+(\texttt{DualSmale/DualSmaleEightComplete.lean}) permutes and scales $w$ so
+that $w_0 = 1 \ge |w_1| \ge |w_2| \ge |w_3|, |w_4|, |w_5|, |w_6|$ and (via
+conjugation invariance) $\ImPart(w_1) \ge 0$, then exhausts all non-extremal
+configurations across six pure-kernel stages:
+\begin{enumerate}
+  \item \textbf{Stage~1b ($|w_1| \le 183/200$)}: Applying $6$-variable GWS on
+    $\overline{D}(0, 183/200)$ reduces $840 P(1)$ to $840 G_8(\frac{183}{200} u)$
+    on $|u| \le 1$, certified $> 105$ in \textbf{1 leaf} on Grid~3
+    (\texttt{stage1b\_cert}).
+  \item \textbf{Double-Crit ($w_0 = w_1 = 1$, $w_2 \in C_+$)}: Applying
+    $4$-variable GWS with $\alpha = (1, 0, 0)$ reduces to $Q_1(1, w_2, v)$,
+    certified $> 105$ across all of $B_+$ in \textbf{2 leaves} (Grids~1 and 3,
+    \texttt{doubleCrit\_cert}).
+  \item \textbf{Stage~0 ($w_1 \notin C_+$, $|w_1 - 1| \le 1/20$, $w_1 \ne 1$)}:
+    Closed by Theorem~\ref{thm:stage0-full} using \texttt{stage0\_H8\_wide\_ball}
+    plus \textbf{2 leaves} (\texttt{stage0Box\_cert}, \texttt{stage0A1\_cert}).
+  \item \textbf{Stage~1c ($w_1 \notin C_+$, $|w_1 - 1| > 1/20$, $\ImPart(w_1) \ge 0$)}:
+    Closed by $5$-variable GWS ($H_8(w_1, v)$) over $[-1, 1] \times [0, 1]$ in
+    \textbf{158 leaves} (\texttt{stage1c\_cert}). The same certificate also
+    resolves any configuration with $w_1 \in C_+$ and $w_2 \notin C_+ \cup C_-
+    \cup \{1\}$ after swapping $(w_1, w_2)$ and conjugating if $\ImPart(w_2) < 0$.
+  \item \textbf{Stage~2 ($(w_1, w_2) \in C_+ \times C_-$, $|w_2| \le |w_1|$,
+    $|w_1| > 183/200$)}: Closed purely by $Q_1$ ($\alpha = (8, 0, 0)$) in
+    \textbf{211 leaves} (\texttt{stage2\_cert}).
+  \item \textbf{Stage~3 ($(w_1, w_2) \in C_+ \times C_+$, $|w_2| \le |w_1|$,
+    $|w_1| > 183/200$)}: Closed by Theorem~\ref{thm:twovar-gws} using
+    phase-aligned Gaussian-integer combinations $(\alpha_1, \alpha_2, \alpha_3)$
+    of $(Q_1, Q_2, Q_3)$ in \textbf{11,451 leaves} across $16$ geometric shards
+    (automatically balanced into $33$ parallel pure-kernel modules, zero Grid-4
+    leaves, \texttt{stage3\_cert\_0}..\texttt{stage3\_cert\_15}).
+\end{enumerate}
+
+Every certificate theorem is checked directly inside the Lean~4.36.0 C++ kernel
+via \texttt{by decide +kernel} on chunked subtrees ($\le 1{,}200$ grid-point
+evaluations per kernel theorem, combined in $O(1)$ via the zero-Mathlib module
+\texttt{DualSmale/PureKernel.lean}), keeping memory modest and avoiding
+\texttt{native\_decide}. Table~\ref{tab:v2-certs} details all verified stages.
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\caption{Complete 100\% pure Lean~4.36.0 kernel verification breakdown for
+degree $n = 8$ (zero external verifiers, zero \texttt{sorry}, zero
+\texttt{native\_decide}).}
+\label{tab:v2-certs}
+\begin{tabular}{@{}llrrl@{}}
+\toprule
+Stage & Certified Region & Leaves & Grid Evals & Lean~4 Module(s) \\
+\midrule
+0 & $|a-1| \le 1/20,\; |v| \le 1$ & 2 & 192 & \texttt{Stage0Expanded}, \texttt{Stage1Certs} \\
+1b & $|w_k| \le 183/200$ & 1 & 128 & \texttt{Stage1Certs} (\texttt{stage1b\_cert}) \\
+DC & $w_0 = w_1 = 1,\; w_2 \in C_+$ & 2 & 160 & \texttt{Stage1Certs} (\texttt{doubleCrit\_cert}) \\
+1c & $w_1 \in \cD \setminus C_+,\; |w_1-1| > 1/20$ & 158 & 25,024 & \texttt{Stage1Certs} (\texttt{stage1c\_cert}) \\
+2 & $(w_1, w_2) \in C_+ \times C_-$ & 211 & 15,424 & \texttt{Stage2Cert} (\texttt{stage2\_cert}) \\
+3 & $(w_1, w_2) \in C_+ \times C_+$ & 11,451 & 602,336 & \texttt{Stage3Cert0..15} (33 leaf files) \\
+\midrule
+\textbf{Total} & \textbf{All of $(\C \setminus \{0\})^7$}
+  & \textbf{11,825} & \textbf{643,264} & \textbf{\texttt{DualSmaleEightComplete} (PASS)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\section{Formal Verification Architecture and Reproducibility}
+\label{sec:repro}
+
+Table~\ref{tab:modules} lists all proof-engine modules in the Lean~4.36.0
+library (preserving all six Version~1 modules alongside the new Version~2 pure
+kernel formalization).
+
+\begin{table}[ht]
+\centering
+\footnotesize
+\setlength{\tabcolsep}{4pt}
+\caption{Summary of Lean~4.36.0 proof-engine modules (zero \texttt{sorry}, zero
+\texttt{native\_decide}).}
+\label{tab:modules}
+\begin{tabular}{@{}lrl@{}}
+\toprule
+Module (\texttt{DualSmale/.*}) & Lines & Role \\
+\midrule
+\texttt{GraceWalshSzego}, \texttt{PolynomialReduction} & 933 & Laguerre polar deriv., GWS on $\overline{D}(0,r)$, $840$-identities \\
+\texttt{LocalMinimum}, \texttt{DegreesUpToSeven} & 605 & Universal local min ($n \ge 3$), real $w$, $n \le 7$ SOS \\
+\texttt{EqualModulusEight}, \texttt{IntervalSoundness} & 348 & Circle-clique ($n=8$), Version~1 soundness (preserved) \\
+\texttt{SchurCohn} & 803 & Min.\ modulus, clopen homotopy, Schur--Cohn, arc tangent \\
+\texttt{Stage0Expanded} & 359 & Analytic wide ball $|a-1| \le 1/20$, $|v-1| \le 1/4$ \\
+\texttt{TwoVarGWS} & 566 & Scale/conj/perm invariance, $Q_1, Q_2, Q_3$, 2-var GWS \\
+\texttt{PureKernel} (zero Mathlib) & 726 & Pure-\texttt{Init} exact-$\Z$ engine, 5 grids, tree combiners \\
+\texttt{CertEngine}, \texttt{Grids} & 1,468 & Circle/Schur--Cohn soundness + 5 grid proofs \\
+\texttt{CertWrappers}, \texttt{TreeCombine} & 10 & Module re-exports connecting pure kernel and analytic layer \\
+\texttt{CertSoundness} & 1,031 & Soundness for Stage~0, 1b, Double-Crit, Stage~1c \\
+\texttt{TwoVarSoundness} & 1,528 & Soundness for \texttt{buildP1Int}, \texttt{buildP2Int}, Stages~2--3 \\
+\texttt{DualSmaleEightComplete} & 431 & Unconditional theorem \texttt{dual\_smale\_degree\_8\_complete} \\
+\midrule
+\textbf{Proof engine total} & \textbf{8,808} & \textbf{+ 41 pure-kernel cert modules (zero Mathlib)} \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The entire proof can be independently audited from source in Lean~4.36.0 with
+three commands (the proof engine compiles in $\sim 35$\,s on cached Mathlib,
+and the $41$ zero-Mathlib certificate modules verify all $643{,}264$ grid-point
+evaluations in $\sim 75$\,min at $2$-worker concurrency on a $16$\,GB Apple
+Silicon laptop, or $\sim 15$--$20$\,min on an $8$-core $32$\,GB+ workstation):
+\begin{verbatim}
+  cd lean
+  lake exe cache get
+  lake build DualSmale
+  lake env lean check_axioms.lean
+\end{verbatim}
+The axiom audit confirms that \texttt{DualSmale.dual\_smale\_degree\_8\_complete}
+depends strictly on \texttt{[propext, Classical.choice, Quot.sound]}.
+
+\begin{thebibliography}{9}
+
+\bibitem{AdamczewskiColbrook2026}
+B.~Adamczewski and M.~J.~Colbrook,
+\emph{Disproof of Smale's mean value conjecture},
+arXiv:2610.36158, 2026.
+
+\bibitem{DubininSugawa2009}
+V.~N.~Dubinin and T.~Sugawa,
+\emph{Dual mean value problem for complex polynomials},
+Proc.\ Japan Acad.\ Ser.\ A Math.\ Sci.\ \textbf{85} (2009), no.~9, 135--137.
+
+\bibitem{Goel2026}
+A.~Goel,
+\emph{The sharp constant in Smale's mean value problem},
+Preprint, 2026.
+
+\bibitem{HKK2025}
+A.~Hinkkanen, I.~R.~Kayumov, and D.~M.~Khammatova,
+\emph{Dual mean value conjecture for polynomials of degree up to 7},
+Constr.\ Approx.\ (2025), arXiv:2303.17586.
+
+\bibitem{JatarNg2026}
+A.~Jatar and T.~W.~Ng,
+\emph{An improved lower bound for the dual Smale mean value conjecture},
+arXiv:2608.27047, 2026.
+
+\bibitem{Ng2009}
+T.~W.~Ng,
+\emph{Smale's mean value conjecture and the dual problem},
+in \emph{Complex Analysis and Potential Theory}, World Scientific, 2009.
+
+\bibitem{Smale1981}
+S.~Smale,
+\emph{The fundamental theorem of algebra and complexity theory},
+Bull.\ Amer.\ Math.\ Soc.\ (N.S.) \textbf{4} (1981), no.~1, 1--36.
+
+\bibitem{Tang2025}
+Q.~Tang,
+\emph{The dual Smale mean value conjecture for odd polynomials},
+arXiv:2510.16875, 2025.
+
+\end{thebibliography}
+
+\end{document}

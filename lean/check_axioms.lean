@@ -1,5 +1,17 @@
 import DualSmale
 
+-- Grand unconditional pure Lean 4.36.0 theorem (ZERO external verifiers!)
+#print axioms DualSmale.dual_smale_degree_8_complete
+
+-- Version 2 pure-kernel engine & soundness theorems
+#print axioms DualSmale.stage0_H8_wide_ball
+#print axioms DualSmale.stage0_full_ball_sound
+#print axioms DualSmale.two_var_gws_exceeds_one
+#print axioms DualSmale.checkPolyCircle_sound
+#print axioms DualSmale.checkTwoVarTree_sound
+#print axioms DualSmale.stage3_all_shards_sound
+
+-- Version 1 foundation theorems (preserved)
 #print axioms DualSmale.laguerre_polar_outside_closedUnitDisk
 #print axioms DualSmale.grace_walsh_szego_unitDisk
 #print axioms DualSmale.grace_walsh_szego_disk

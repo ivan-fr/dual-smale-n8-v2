@@ -1,39 +1,72 @@
-# Dual Smale Mean Value Conjecture for Degree $n = 8$
+# Dual Smale Mean Value Conjecture for Degree $n = 8$ — 100% Pure Lean 4 Kernel Proof
 
-**Author:** Ivan Besevic (ESIEE-IT, France) — `ivan.besevic@edu.esiee-it.fr`
+**Author:** Ivan Besevic (ESIEE-IT, France) — `ivan.besevic@edu.esiee-it.fr` — ORCID [0009-0004-4124-1465](https://orcid.org/0009-0004-4124-1465)
 
-Complete, unconditional proof of the **Dual Smale Mean Value Conjecture** for all complex polynomials of degree $n = 8$ (breaking the prior world record of $n \le 7$, Hinkkanen–Kayumov–Khammatova 2025, where the minimal-modulus critical point strategy fails abruptly), together with strict uniqueness of the extremal polynomial $P_8(z) = \frac{1 - (1 - c z)^8}{8 c}$.
+Complete, unconditional, **100% pure Lean 4.36.0 kernel proof** of the **Dual Smale Mean Value Conjecture** for all complex polynomials of degree $n = 8$, together with strict uniqueness of the extremal family $P_8(z) = \frac{1 - (1 - c z)^8}{8 c}$:
 
-## Architecture
+```lean
+theorem DualSmale.dual_smale_degree_8_complete (w : Fin 7 → ℂ) (hw : ∀ j, w j ≠ 0) :
+    (∃ j : Fin 7, 1 < ‖(8 : ℂ) * dualSmaleQuotient 8 w j‖) ∨
+    (∀ j : Fin 7, w j = w 0)
+```
 
-This repository contains two cleanly audited layers:
+- **ZERO external Rust/C/Python verifiers** in the trusted computing base
+- **ZERO `sorry`**, **ZERO `admit`**, **ZERO `native_decide`** (`Lean.ofReduceBool`)
+- **Strictly standard axioms:** `[propext, Classical.choice, Quot.sound]`
 
-1. **Lean 4.36.0 Formalization** (`lean/DualSmale/`, 1,904 lines, 24 main theorems, **0 `sorry`**, **0 `native_decide`**, exact standard axioms `[propext, Classical.choice, Quot.sound]`):
-   - `DualSmale/GraceWalshSzego.lean` — Self-contained proof of Laguerre's Polar Derivative Theorem and the Grace–Walsh–Szegő Coincidence Theorem on closed disks.
-   - `DualSmale/PolynomialReduction.lean` — Exact integer-coefficient identities (`[420, -140, 70, -42, 28, -20, 15] / 105`) for $P(1)$, $G_8$, $H_8$, and $Q_j$.
-   - `DualSmale/LocalMinimum.lean` — Universal second-order strict positivity theorem for all $n \ge 3$ and the explicit Stage 0 quantitative local ball $\max(|a-1|, |v-1|) \le 1/100$ for $H_8(a, v)$.
-   - `DualSmale/DegreesUpToSeven.lean` — All-$n$ real-critical-point Dual Smale proof, full closed-disk proofs for $n \le 4$, and exact unit-circle sum-of-squares certificates for $n = 5, 6, 7$ (including the exact factorization $|42 G_7(e^{i\theta})|^2 - 36 = 14 u (2u - 1)^2 (12 u^2 + 4 u + 1)$).
-   - `DualSmale/EqualModulusEight.lean` — Combinatorial Circle-Clique Theorem ($\le 5$ points in $[31^\circ, 145^\circ]$) ruling out equal-modulus counterexamples at $n = 8$.
-   - `DualSmale/IntervalSoundness.lean` — Formal soundness of every directional projection, convex-combination, average, correlated-ratio Taylor remainder, and symmetric multiset binary splitting rule used by the Rust certifier.
+> This repository is **Version 2** (100% pure Lean 4 kernel verification). The earlier Version 1 hybrid Lean 4 + outward-rounded Rust proof remains preserved separately in [`dual-smale-n8`](https://github.com/ivan-fr/dual-smale-n8) (and all 6 original Version 1 Lean modules are also preserved intact here).
 
-2. **Outward-Rounded Exact-Integer Rust Certifier** (`verifier/src/`, 1,525 lines):
-   - IEEE-754 `next_down`/`next_up` outward rounding (`interval.rs`) and polar rotated-rectangle enclosures (`PBox`) with zero unit-disk overhang.
-   - Exact integer coefficients for $P(1)$, $G_8$, $H_8$, two-block GWS, and $Q_j$ (`bounds.rs`, zero quadrature floats).
-   - Full certification of Stages 1a, 1b, 1c, 2, and 3 in **72.75 seconds** on 10 CPU cores (6,852,609 certified nodes/leaves).
+## Key Mathematical Breakthroughs (12D → 4D, 579× Smaller Certificate)
 
-3. **Paper** (`paper/Dual_Smale_Degree_Eight.tex` and compiled PDF).
+| Metric | Version 1 (Hybrid Lean + Rust) | Version 2 (100% Pure Lean 4) |
+|---|---|---|
+| Trusted Computing Base | Lean 4 kernel + 1,525-line Rust binary | **Lean 4.36.0 kernel only** |
+| Global Search Dimension | 12 real dims ($w_2,\dots,w_7 \in \overline{\mathbb{D}}^6$) | **4 real dims** ($(w_2, w_3) \in C_+ \times C_\pm$) |
+| Arithmetic | IEEE-754 `f64` outward rounding + 4-ULP trig | **Exact native `Int` ($S = 2^{20}$), zero trig** |
+| Stage 0 Analytic Ball | $\max(\|a-1\|, \|v-1\|) \le 1/100$ | **$\|a-1\| \le 1/20,\; \|v-1\| \le 1/4$** |
+| Total Certificate Leaves | 6,852,609 nodes | **11,825 exact-`Int` leaves (579× reduction)** |
+| Axioms | `[propext, Classical.choice, Quot.sound]` | **`[propext, Classical.choice, Quot.sound]`** |
 
-## Reproducing the Verification
+1. **Two-Variable Simultaneous Grace–Walsh–Szegő Collapse (`DualSmale/TwoVarGWS.lean`)**: Fixing the three largest-reciprocal critical points $(1, w_2, w_3)$ and applying 4-variable GWS simultaneously to complex linear combinations $\alpha_1 Q_1 + \alpha_2 Q_2 + \alpha_3 Q_3$ on $\overline{D}(0, |w_3|)$ collapses the remaining four complex variables into a single univariate degree-4 polynomial.
+2. **Expanded Stage 0 Analytic Ball + 2-Leaf Homotopy Closure (`DualSmale/Stage0Expanded.lean`, `DualSmale/CertSoundness.lean`)**: Proves $8|H_8(a, v)| > 1$ analytically on $|a-1| \le 1/20, |v-1| \le 1/4$ and closes the entire remaining region $|a-1| \le 1/20, |v| \le 1$ in just 2 leaves via affine homotopy and the strict Maximum Modulus Principle.
+3. **Zero-Trigonometry Pythagorean Unit-Circle Covering & Schur–Cohn Engine (`DualSmale/SchurCohn.lean`, `DualSmale/CertEngine.lean`, `DualSmale/Grids.lean`)**: Five exact rational Pythagorean unit-circle grids (16, 32, 64, 128, 256 points), curvature-aware second-order tangent lower bounds, exact integer Schur–Cohn zero-freeness via clopen homotopy, and exact approximate-inverse defect Taylor bounds (`inv_approx_decomp`) for $Q_2, Q_3$.
+
+## Pure-Kernel Certificate Breakdown
+
+| Stage | Domain | Poly Leaves | Grid Evals | Lean 4 Module(s) |
+|---|---|---:|---:|---|
+| 0 | $\|a-1\| \le 1/20,\; \|v\| \le 1$ | 2 | 192 | `Stage0Expanded`, `Stage1Certs` |
+| 1b | $\|w_k\| \le 183/200$ | 1 | 128 | `Stage1Certs` (`stage1b_cert`) |
+| DC | $w_0 = w_1 = 1,\; w_2 \in C_+$ | 2 | 160 | `Stage1Certs` (`doubleCrit_cert`) |
+| 1c | $w_1 \in \overline{\mathbb{D}} \setminus C_+,\; \|w_1-1\| > 1/20$ | 158 | 25,024 | `Stage1Certs` (`stage1c_cert`) |
+| 2 | $(w_1, w_2) \in C_+ \times C_-$ | 211 | 15,424 | `Stage2Cert` (`stage2_cert`) |
+| 3 | $(w_1, w_2) \in C_+ \times C_+$ | 11,451 | 602,336 | `Stage3Cert0..15` (33 balanced leaf files) |
+| **Total** | **All of $(\mathbb{C} \setminus \{0\})^7$** | **11,825** | **643,264** | **`DualSmaleEightComplete` (100% PASS)** |
+
+## Reproducing the Pure Lean 4 Verification
+
+All 41 certificate modules import only `DualSmale.PureKernel` (**zero Mathlib dependency**, pure Lean `Init`), so the proof engine compiles in ~35 s on cached Mathlib and the 41 certificate modules verify all 643,264 grid-point evaluations directly inside the Lean 4.36.0 C++ kernel (`by decide +kernel`).
 
 ```bash
-# 1. Verify all 24 Lean 4.36.0 theorems and check axioms
 cd lean
 lake exe cache get
 lake build DualSmale
 lake env lean check_axioms.lean
-
-# 2. Run Rust unit tests and full outward-rounded degree-8 certification
-cd ../verifier
-cargo test --release
-cargo run --release
 ```
+
+Verified output of `lake env lean check_axioms.lean`:
+```text
+'DualSmale.dual_smale_degree_8_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
+```
+(All 31 audited theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)
+
+No Rust compiler, Python interpreter, or external binary is required to verify the proof — `scripts/generate_all_certs.py` and `scripts/chunk_certs.py` are included purely for transparency showing how the exact-integer certificate ASTs were discovered.
+
+## Paper
+
+- **Version 2 (Pure Lean 4):** [`paper/Dual_Smale_Degree_Eight_v2.pdf`](paper/Dual_Smale_Degree_Eight_v2.pdf) ([LaTeX source](paper/Dual_Smale_Degree_Eight_v2.tex))
+- **Version 1 (Preserved Hybrid Lean + Rust):** [`paper/Dual_Smale_Degree_Eight.pdf`](paper/Dual_Smale_Degree_Eight.pdf) ([LaTeX source](paper/Dual_Smale_Degree_Eight.tex))
+
+## License
+
+MIT License.
