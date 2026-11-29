@@ -29,6 +29,9 @@ jobs:
         working-directory: lean
         run: |
           lake env lean check_axioms.lean | tee axioms.log
+          grep -q "DualSmale.exists_invCrits_representation" axioms.log
+          grep -q "DualSmale.dual_smale_degree_8_polynomial" axioms.log
+          grep -q "DualSmale.dual_smale_degree_8_polynomial_strict" axioms.log
           grep -q "DualSmale.dual_smale_degree_8_complete" axioms.log
           if grep -E "sorryAx|ofReduceBool|Lean\.trustCompiler" axioms.log; then
             echo "ERROR: Forbidden axiom detected!"

@@ -2,13 +2,24 @@
 
 **Author:** Ivan Besevic (ESIEE-IT, France) — `ivan.besevic@edu.esiee-it.fr` — ORCID [0009-0004-4124-1465](https://orcid.org/0009-0004-4124-1465)
 
-Complete, unconditional, **100% pure Lean 4.36.0 kernel proof** of the **Dual Smale Mean Value Conjecture** for all complex polynomials of degree $n = 8$, together with strict uniqueness of the extremal family $P_8(z) = \frac{1 - (1 - c z)^8}{8 c}$:
+Complete, unconditional, **100% pure Lean 4.36.0 kernel proof** of the **Dual Smale Mean Value Conjecture** stated directly for **all complex polynomials `P : ℂ[X]` of degree `8`**, together with strict uniqueness of the extremal family $P_8(z) = \frac{1 - (1 - c z)^8}{8 c}$ (bridging from arbitrary `Polynomial ℂ` via the Fundamental Theorem of Algebra `IsAlgClosed.splits` inside `DualSmale/PolynomialBridge.lean`, written once for general degree `n ≥ 2`):
 
 ```lean
-theorem DualSmale.dual_smale_degree_8_complete (w : Fin 7 → ℂ) (hw : ∀ j, w j ≠ 0) :
-    (∃ j : Fin 7, 1 < ‖(8 : ℂ) * dualSmaleQuotient 8 w j‖) ∨
-    (∀ j : Fin 7, w j = w 0)
+theorem DualSmale.dual_smale_degree_8_polynomial (P : ℂ[X])
+    (hdeg : P.natDegree = 8)
+    (hP0 : P.eval 0 = 0)
+    (hP'0 : (derivative P).eval 0 = 1) :
+    ∃ ζ : ℂ, ζ ≠ 0 ∧ (derivative P).eval ζ = 0 ∧ (1 : ℝ) / 8 ≤ ‖P.eval ζ / ζ‖
+
+theorem DualSmale.dual_smale_degree_8_polynomial_strict (P : ℂ[X])
+    (hdeg : P.natDegree = 8)
+    (hP0 : P.eval 0 = 0)
+    (hP'0 : (derivative P).eval 0 = 1) :
+    (∃ ζ : ℂ, ζ ≠ 0 ∧ (derivative P).eval ζ = 0 ∧ (1 : ℝ) / 8 < ‖P.eval ζ / ζ‖) ∨
+    (∃ c : ℂ, c ≠ 0 ∧ ∀ z : ℂ, P.eval z = (1 - (1 - c * z) ^ 8) / (8 * c))
 ```
+
+Backed by the general all-degree (`n ≥ 2`) polynomial factorization bridge (`DualSmale.exists_invCrits_representation`) and the 7-tuple core theorem (`DualSmale.dual_smale_degree_8_complete`):
 
 - **ZERO external Rust/C/Python verifiers** in the trusted computing base
 - **ZERO `sorry`**, **ZERO `admit`**, **ZERO `native_decide`** (`Lean.ofReduceBool`)
@@ -56,9 +67,12 @@ lake env lean check_axioms.lean
 
 Verified output of `lake env lean check_axioms.lean`:
 ```text
+'DualSmale.exists_invCrits_representation' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DualSmale.dual_smale_degree_8_polynomial' depends on axioms: [propext, Classical.choice, Quot.sound]
+'DualSmale.dual_smale_degree_8_polynomial_strict' depends on axioms: [propext, Classical.choice, Quot.sound]
 'DualSmale.dual_smale_degree_8_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
-(All 31 audited theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)
+(All 34 audited theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)
 
 No Rust compiler, Python interpreter, or external binary is required to verify the proof — `scripts/generate_all_certs.py` and `scripts/chunk_certs.py` are included purely for transparency showing how the exact-integer certificate ASTs were discovered.
 

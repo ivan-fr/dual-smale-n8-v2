@@ -1,5 +1,10 @@
 import DualSmale
 
+-- End-to-end literal Polynomial ℂ theorems (Fundamental Theorem of Algebra bridge + degree 8!)
+#print axioms DualSmale.exists_invCrits_representation
+#print axioms DualSmale.dual_smale_degree_8_polynomial
+#print axioms DualSmale.dual_smale_degree_8_polynomial_strict
+
 -- Grand unconditional pure Lean 4.36.0 theorem (ZERO external verifiers!)
 #print axioms DualSmale.dual_smale_degree_8_complete
 

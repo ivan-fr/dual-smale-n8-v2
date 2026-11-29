@@ -25,6 +25,9 @@
    15. DualSmale.TwoVarSoundness        -- Formal soundness for buildP1Int, buildP2Int, Stages 2 & 3
    16. DualSmale.DualSmaleEightComplete -- Grand unconditional theorem `dual_smale_degree_8_complete`
                                            (imports all 11,825 pure-kernel certificate leaves)
+   17. DualSmale.PolynomialBridge       -- General all-n FTA factorization bridge (`Polynomial ℂ` ->
+                                           `polyFromInvCrits`) & end-to-end polynomial theorem
+                                           `dual_smale_degree_8_polynomial` / `_strict`
 -/
 
 import DualSmale.GraceWalshSzego
@@ -43,3 +46,4 @@ import DualSmale.TreeCombine
 import DualSmale.CertSoundness
 import DualSmale.TwoVarSoundness
 import DualSmale.DualSmaleEightComplete
+import DualSmale.PolynomialBridge

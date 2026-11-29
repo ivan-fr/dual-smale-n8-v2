@@ -55,8 +55,11 @@ outward-rounded Rust branch-and-bound certifier over $6{,}852{,}609$ nodes in
 six complex variables ($12$ real dimensions). In the present paper, we
 \emph{eliminate the external Rust verifier completely} and give a 100\%
 self-contained, unconditional proof verified entirely inside the Lean~4.36.0
-kernel (\texttt{DualSmale.dual\_smale\_degree\_8\_complete}), with zero
-\texttt{sorry}, zero \texttt{admit}, zero \texttt{native\_decide}, and strictly
+kernel (\texttt{DualSmale.dual\_smale\_degree\_8\_polynomial} and
+\texttt{DualSmale.dual\_smale\_degree\_8\_polynomial\_strict}, stated directly
+for arbitrary complex polynomials $P \in \C[X]$ via a general all-degree
+Fundamental Theorem of Algebra bridge in \texttt{DualSmale/PolynomialBridge.lean}),
+with zero \texttt{sorry}, zero \texttt{admit}, zero \texttt{native\_decide}, and strictly
 the three standard axioms
 \texttt{[propext, Classical.choice, Quot.sound]}.
 
@@ -112,17 +115,29 @@ Moreover, equality holds in~\eqref{eq:dual-smale-8} if and only if
 $P(z) = \frac{1 - (1 - c z)^8}{8 c}$ for some $c \in \C \setminus \{0\}$.
 \end{theorem}
 
-Equivalently, writing the seven nonzero critical points of $P$ in reciprocal
-form $w_j = 1/\zeta_j \in \C \setminus \{0\}$ ($j \in \{0, \dots, 6\}$) so that
-$P'(z) = \prod_{k=0}^{6} (1 - w_k z)$, Theorem~\ref{thm:main} is formalized
-verbatim in Lean~4.36.0 (\texttt{DualSmale/DualSmaleEightComplete.lean}) as:
+Theorem~\ref{thm:main} is formalized \emph{directly at the polynomial level}
+(without leaving the Fundamental Theorem of Algebra factorization of $P'$ outside
+the kernel) in Lean~4.36.0 (\texttt{DualSmale/PolynomialBridge.lean}) as:
 \begin{verbatim}
-theorem dual_smale_degree_8_complete
-    (w : Fin 7 -> C) (hw : forall j, w j != 0) :
-    (exists j : Fin 7, 1 < ||(8 : C) * dualSmaleQuotient 8 w j||) \/
-    (forall j : Fin 7, w j = w 0)
+theorem dual_smale_degree_8_polynomial_strict (P : Polynomial C)
+    (hdeg : P.natDegree = 8)
+    (hP0 : P.eval 0 = 0)
+    (hP'0 : (derivative P).eval 0 = 1) :
+    (exists z : C, z != 0 /\ (derivative P).eval z = 0 /\
+      (1 : R) / 8 < ||P.eval z / z||) \/
+    (exists c : C, c != 0 /\ forall z : C,
+      P.eval z = (1 - (1 - c * z) ^ 8) / (8 * c))
 \end{verbatim}
-This theorem is checked \emph{entirely} by the Lean~4.36.0 kernel, without any
+together with the corollary \texttt{dual\_smale\_degree\_8\_polynomial}
+establishing $\exists \zeta \ne 0,\, P'(\zeta) = 0 \land \frac{1}{8} \le |P(\zeta)/\zeta|$
+for every normalized degree-$8$ polynomial $P \in \C[X]$.
+Specifically, \texttt{exists\_invCrits\_representation} factors $P'$ over $\C$
+for \emph{arbitrary} degree $n \ge 2$ via \texttt{IsAlgClosed.splits}, expresses
+$P = \texttt{polyFromInvCrits}\; n\; w$ with $w_j = \zeta_j^{-1} \ne 0$ by
+uniqueness of the antiderivative in characteristic zero, and reduces to the core
+$7$-tuple theorem \texttt{dual\_smale\_degree\_8\_complete} in
+\texttt{DualSmale/DualSmaleEightComplete.lean}.
+Everything is checked \emph{entirely} by the Lean~4.36.0 kernel, without any
 external C, Rust, or Python verifier in the trusted computing base, without
 \texttt{native\_decide} (\texttt{Lean.ofReduceBool}), and depending strictly on
 \texttt{[propext, Classical.choice, Quot.sound]}.
@@ -525,9 +540,10 @@ Module (\texttt{DualSmale/.*}) & Lines & Role \\
 \texttt{CertWrappers}, \texttt{TreeCombine} & 10 & Module re-exports connecting pure kernel and analytic layer \\
 \texttt{CertSoundness} & 1,031 & Soundness for Stage~0, 1b, Double-Crit, Stage~1c \\
 \texttt{TwoVarSoundness} & 1,528 & Soundness for \texttt{buildP1Int}, \texttt{buildP2Int}, Stages~2--3 \\
-\texttt{DualSmaleEightComplete} & 431 & Unconditional theorem \texttt{dual\_smale\_degree\_8\_complete} \\
+\texttt{DualSmaleEightComplete} & 431 & Core $7$-tuple theorem \texttt{dual\_smale\_degree\_8\_complete} \\
+\texttt{PolynomialBridge} & 251 & All-$n$ FTA bridge $+$ \texttt{dual\_smale\_degree\_8\_polynomial(\_strict)} \\
 \midrule
-\textbf{Proof engine total} & \textbf{8,808} & \textbf{+ 41 pure-kernel cert modules (zero Mathlib)} \\
+\textbf{Proof engine total} & \textbf{9,059} & \textbf{+ 41 pure-kernel cert modules (zero Mathlib)} \\
 \bottomrule
 \end{tabular}
 \end{table}
@@ -543,8 +559,11 @@ Silicon laptop, or $\sim 15$--$20$\,min on an $8$-core $32$\,GB+ workstation):
   lake build DualSmale
   lake env lean check_axioms.lean
 \end{verbatim}
-The axiom audit confirms that \texttt{DualSmale.dual\_smale\_degree\_8\_complete}
-depends strictly on \texttt{[propext, Classical.choice, Quot.sound]}.
+The axiom audit confirms that \texttt{DualSmale.dual\_smale\_degree\_8\_polynomial},
+\texttt{DualSmale.dual\_smale\_degree\_8\_polynomial\_strict},
+\texttt{DualSmale.exists\_invCrits\_representation}, and
+\texttt{DualSmale.dual\_smale\_degree\_8\_complete} all depend strictly on
+\texttt{[propext, Classical.choice, Quot.sound]}.
 
 \begin{thebibliography}{9}
 
