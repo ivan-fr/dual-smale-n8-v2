@@ -72,7 +72,7 @@ Verified output of `lake env lean check_axioms.lean`:
 'DualSmale.dual_smale_degree_8_polynomial_strict' depends on axioms: [propext, Classical.choice, Quot.sound]
 'DualSmale.dual_smale_degree_8_complete' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
-(All 34 audited theorems depend strictly on `[propext, Classical.choice, Quot.sound]`.)
+(All 37 audited theorems — including the exact shifted expansion `n_mul_P1Form_shift` and all-$n$ strict local minimum `dual_smale_strict_local_minimum` connecting `universal_local_quadratic_lower_bound` directly to `P1Form n w`, alongside the degree-8 local ball `stage0_H8_wide_ball` used by the global $n=8$ proof — depend strictly on `[propext, Classical.choice, Quot.sound]`.)
 
 No Rust compiler, Python interpreter, or external binary is required to verify the proof — `scripts/generate_all_certs.py` and `scripts/chunk_certs.py` are included purely for transparency showing how the exact-integer certificate ASTs were discovered.
 

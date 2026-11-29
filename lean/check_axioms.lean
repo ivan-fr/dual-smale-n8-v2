@@ -26,6 +26,9 @@ import DualSmale
 #print axioms DualSmale.exact_H8_integer_identity
 #print axioms DualSmale.exact_qj_deg8_integer_identity
 #print axioms DualSmale.universal_local_quadratic_lower_bound
+#print axioms DualSmale.n_mul_P1Form_shift
+#print axioms DualSmale.dual_smale_strict_local_minimum
+#print axioms DualSmale.dual_smale_strict_local_minimum_strict
 #print axioms DualSmale.stage0_H8_local_ball
 #print axioms DualSmale.dual_smale_real_critical_points_all_n
 #print axioms DualSmale.dual_smale_deg2
