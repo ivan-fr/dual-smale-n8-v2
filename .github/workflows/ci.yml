@@ -3,14 +3,26 @@ name: Verify Dual Smale Degree 8 (Pure Lean 4)
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'LICENSE'
+      - 'paper/**'
   pull_request:
+    paths-ignore:
+      - 'README.md'
+      - 'LICENSE'
+      - 'paper/**'
   workflow_dispatch:
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  lean-verify:
-    name: 100% Pure Lean 4.36.0 Kernel Verification & Axiom Audit
+  pure-kernel:
+    name: Build PureKernel, Stage1Certs & Stage2Cert (zero Mathlib)
     runs-on: ubuntu-latest
-    timeout-minutes: 300
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
 
@@ -19,10 +31,135 @@ jobs:
           curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
           echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
 
-      - name: Fetch Mathlib cache and build complete pure Lean 4 proof
+      - name: Cache Lake packages checkout
+        uses: actions/cache@v4
+        with:
+          path: lean/.lake/packages
+          key: lake-pkgs-${{ runner.os }}-${{ hashFiles('lean/lake-manifest.json') }}
+
+      - name: Build PureKernel, Stage1Certs & Stage2Cert in Lean 4 kernel
+        working-directory: lean
+        run: lake build DualSmale.PureKernel DualSmale.Stage1Certs DualSmale.Stage2Cert
+
+      - name: Upload PureKernel, Stage1Certs & Stage2Cert build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: pure-kernel-build
+          path: lean/.lake/build
+          retention-days: 1
+
+  verify-shards:
+    name: Verify Shards (group ${{ matrix.group }}/11)
+    needs: pure-kernel
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        group: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Restore Lake packages checkout
+        uses: actions/cache@v4
+        with:
+          path: lean/.lake/packages
+          key: lake-pkgs-${{ runner.os }}-${{ hashFiles('lean/lake-manifest.json') }}
+
+      - name: Download PureKernel build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: pure-kernel-build
+          path: lean/.lake/build
+
+      - name: Verify shard slice in Lean 4.36.0 kernel
+        working-directory: lean
+        env:
+          GROUP: ${{ matrix.group }}
+        run: |
+          TARGETS=$(python3 -c '
+          import glob, os
+          g = int(os.environ["GROUP"])
+          num_groups = 11
+          leaves = []
+          for f in sorted(glob.glob("DualSmale/Stage3Cert*.lean")):
+              with open(f) as fh:
+                  imps = [l.strip() for l in fh if l.strip().startswith("import ")]
+              if imps == ["import DualSmale.PureKernel"]:
+                  leaves.append((os.path.getsize(f), f[:-5].replace("/", ".")))
+          leaves.sort(key=lambda x: (-x[0], x[1]))
+          mods = []
+          for i, (_, mod) in enumerate(leaves):
+              row, col = divmod(i, num_groups)
+              assigned = col if row % 2 == 0 else (num_groups - 1 - col)
+              if assigned == g:
+                  mods.append(mod)
+          print(" ".join(mods))
+          ')
+          echo "Group $GROUP targets ($(echo $TARGETS | wc -w) leaf shards):"
+          echo "$TARGETS"
+          lake build $TARGETS
+          mkdir -p _shard_out/lib/lean/DualSmale _shard_out/ir/DualSmale
+          for mod in $TARGETS; do
+            m="${mod#DualSmale.}"
+            cp -a .lake/build/lib/lean/DualSmale/"$m".* _shard_out/lib/lean/DualSmale/
+            cp -a .lake/build/ir/DualSmale/"$m".* _shard_out/ir/DualSmale/
+          done
+
+      - name: Upload verified shard artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: shards-group-${{ matrix.group }}
+          path: lean/_shard_out
+          retention-days: 1
+
+  assemble-and-audit:
+    name: Assemble Complete Proof & Audit Axioms
+    needs: [pure-kernel, verify-shards]
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install elan
+        run: |
+          curl https://elan.lean-lang.org/elan-init.sh -sSf | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+
+      - name: Restore Lake packages checkout
+        uses: actions/cache@v4
+        with:
+          path: lean/.lake/packages
+          key: lake-pkgs-${{ runner.os }}-${{ hashFiles('lean/lake-manifest.json') }}
+
+      - name: Fetch Mathlib olean cache
+        working-directory: lean
+        run: lake exe cache get
+
+      - name: Download PureKernel, Stage1Certs & Stage2Cert artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: pure-kernel-build
+          path: lean/.lake/build
+
+      - name: Download all 11 verified shard groups (33 leaf shards)
+        uses: actions/download-artifact@v4
+        with:
+          pattern: shards-group-*
+          merge-multiple: true
+          path: lean/.lake/build
+
+      - name: Verify all 33 leaf shard oleans are present and build DualSmale
         working-directory: lean
         run: |
-          lake exe cache get
+          COUNT=$(ls .lake/build/lib/lean/DualSmale/Stage3Cert*.olean | wc -l)
+          echo "Downloaded verified leaf shard oleans: $COUNT"
+          test "$COUNT" -eq 33
           lake build DualSmale
 
       - name: Audit zero sorryAx, zero native_decide (ofReduceBool), standard axioms only
